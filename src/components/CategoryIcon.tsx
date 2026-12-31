@@ -8,6 +8,7 @@ import {
   Laptop,
   Scale,
   Wrench,
+  Car,
 } from 'lucide-react';
 
 const ICON_MAP = {
@@ -19,6 +20,7 @@ const ICON_MAP = {
   Camera,
   Laptop,
   Scale,
+  Car,
 } as const;
 
 export function CategoryIcon({

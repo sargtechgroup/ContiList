@@ -122,6 +122,13 @@ export function Navbar() {
             >
               Get Free Quotes
             </Link>
+
+            <Link
+              to="/deals"
+              className="px-3 py-2 text-sm font-semibold text-emerald-700 hover:text-emerald-800 rounded-lg hover:bg-emerald-50 transition-colors"
+            >
+              Local Deals
+            </Link>
           </nav>
         </div>
 
@@ -220,6 +227,9 @@ export function Navbar() {
         <div className="md:hidden border-t border-slate-200 bg-white px-4 py-4 space-y-2 shadow-lg">
           <Link to="/request" className="block px-3 py-2 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50">
             Get Free Quotes
+          </Link>
+          <Link to="/deals" className="block px-3 py-2 rounded-lg text-sm font-semibold text-emerald-700 hover:bg-emerald-50">
+            Local Deals & Coupons
           </Link>
           {user ? (
             <>

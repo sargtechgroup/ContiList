@@ -124,6 +124,33 @@ export function initDb() {
       created_at TEXT DEFAULT (datetime('now'))
     );
 
+    CREATE TABLE IF NOT EXISTS deals (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      pro_id INTEGER NOT NULL REFERENCES pro_profiles(id) ON DELETE CASCADE,
+      category_slug TEXT NOT NULL,
+      title TEXT NOT NULL,
+      description TEXT NOT NULL,
+      discount_badge TEXT NOT NULL,
+      original_price REAL NOT NULL,
+      deal_price REAL NOT NULL,
+      location TEXT NOT NULL,
+      expires_at TEXT DEFAULT '',
+      image_url TEXT DEFAULT '',
+      featured INTEGER DEFAULT 0,
+      claims_count INTEGER DEFAULT 0,
+      active INTEGER DEFAULT 1,
+      created_at TEXT DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS deal_claims (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      deal_id INTEGER NOT NULL REFERENCES deals(id) ON DELETE CASCADE,
+      customer_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      customer_email TEXT DEFAULT '',
+      voucher_code TEXT NOT NULL UNIQUE,
+      created_at TEXT DEFAULT (datetime('now'))
+    );
+
     CREATE TABLE IF NOT EXISTS messages (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       quote_id INTEGER NOT NULL REFERENCES quotes(id) ON DELETE CASCADE,
@@ -241,8 +268,10 @@ export function initDb() {
     db.exec("ALTER TABLE pro_profiles ADD COLUMN vetting_notes TEXT DEFAULT ''");
   }
 
-  // Ensure all core trade services exist even on already-seeded DBs
+  // Ensure all core trade services & auto services exist even on already-seeded DBs
   ensureTradeServices();
+  ensureAutoServices();
+  ensureSampleDeals();
 
   const reqCols = db.prepare('PRAGMA table_info(requests)').all().map((c) => c.name);
   if (!reqCols.includes('company_name')) {
@@ -287,6 +316,153 @@ function ensureTradeServices() {
   );
   for (const [slug, name, popular, avgPrice, creditCost] of extraTrades) {
     insertIgnore.run(homeCat.id, slug, name, popular, avgPrice, creditCost, JSON.stringify(tradeQuestions));
+  }
+}
+
+function ensureAutoServices() {
+  db.prepare(`
+    INSERT OR IGNORE INTO categories (slug, name, icon, description, image_url, featured)
+    VALUES (?, ?, ?, ?, ?, ?)
+  `).run(
+    'auto-services',
+    'Auto Services',
+    'Car',
+    'Mobile mechanics, auto detailing, brakes & tires, body repair, glass, and towing.',
+    'https://images.unsplash.com/photo-1486262715619-67b85e0b08d3?auto=format&fit=crop&w=800&q=80',
+    1
+  );
+
+  const autoCat = db.prepare("SELECT id FROM categories WHERE slug = 'auto-services'").get();
+  if (!autoCat) return;
+
+  const autoQuestions = [
+    {
+      key: 'vehicleType',
+      label: 'What type of vehicle?',
+      options: ['Sedan / Coupe', 'SUV / Crossover', 'Pickup Truck / Van', 'Luxury / EV / Commercial'],
+    },
+    {
+      key: 'serviceLocation',
+      label: 'Where should the service be done?',
+      options: ['Mobile (at my home/work)', 'Drop off at shop', 'Roadside / Emergency', 'Flexible'],
+    },
+  ];
+
+  const autoServices = [
+    ['auto-repair', 'Mobile Mechanic & Auto Repair', 1, '$120 - $850', 5],
+    ['auto-detailing', 'Auto Detailing & Ceramic Coating', 1, '$150 - $650', 4],
+    ['brakes-tires-oil', 'Brakes, Tires & Oil Change', 1, '$95 - $550', 4],
+    ['auto-body-paint', 'Auto Body, Dent & Paint Repair', 0, '$350 - $3,500', 7],
+    ['auto-glass', 'Windshield & Auto Glass Repair', 0, '$180 - $600', 5],
+    ['towing-roadside', 'Towing & Roadside Assistance', 0, '$85 - $280', 4],
+    ['auto-tint-audio', 'Window Tint, Audio & Remote Start', 0, '$200 - $1,200', 5],
+  ];
+
+  const insertIgnore = db.prepare(
+    'INSERT OR IGNORE INTO services (category_id, slug, name, popular, avg_price, credit_cost, questions_json) VALUES (?, ?, ?, ?, ?, ?, ?)'
+  );
+  for (const [slug, name, popular, avgPrice, creditCost] of autoServices) {
+    insertIgnore.run(autoCat.id, slug, name, popular, avgPrice, creditCost, JSON.stringify(autoQuestions));
+  }
+}
+
+function ensureSampleDeals() {
+  const count = db.prepare('SELECT COUNT(*) as c FROM deals').get().c;
+  if (count > 0) return;
+
+  const pros = db.prepare('SELECT id, location FROM pro_profiles ORDER BY id ASC LIMIT 6').all();
+  if (pros.length === 0) return;
+
+  const p = (idx) => pros[idx % pros.length];
+
+  const seedDeals = [
+    {
+      pro_id: p(0).id,
+      category_slug: 'home-garden',
+      title: '3-Room Carpet & Hallway Deep Steam Clean',
+      description: 'Eco-friendly hot water extraction + pet-safe deodorizer for up to 3 standard rooms and 1 hallway.',
+      discount_badge: '35% OFF',
+      original_price: 220,
+      deal_price: 143,
+      location: 'Austin, TX / Canada & US',
+      expires_at: '2027-03-31',
+      image_url: 'https://images.unsplash.com/photo-1581578731548-c64695cc6952?auto=format&fit=crop&w=800&q=80',
+      featured: 1,
+    },
+    {
+      pro_id: p(7).id,
+      category_slug: 'home-garden',
+      title: 'Seasonal Furnace & HVAC 21-Point Tune-Up',
+      description: 'Full heating & safety inspection, filter check, thermostat calibration, and efficiency report.',
+      discount_badge: '$70 OFF',
+      original_price: 159,
+      deal_price: 89,
+      location: 'Austin, TX',
+      expires_at: '2027-03-15',
+      image_url: 'https://images.unsplash.com/photo-1581094794329-c8112a89af12?auto=format&fit=crop&w=800&q=80',
+      featured: 1,
+    },
+    {
+      pro_id: p(2).id,
+      category_slug: 'auto-services',
+      title: 'Full Interior & Exterior Mobile Auto Detail',
+      description: 'Hand wash, clay bar wax, deep carpet & seat shampoo, leather conditioning, and wheel shine at your driveway.',
+      discount_badge: '30% OFF',
+      original_price: 250,
+      deal_price: 175,
+      location: 'Toronto, ON / Local Area',
+      expires_at: '2027-04-30',
+      image_url: 'https://images.unsplash.com/photo-1520340356584-f9917d1eea6f?auto=format&fit=crop&w=800&q=80',
+      featured: 1,
+    },
+    {
+      pro_id: p(1).id,
+      category_slug: 'business-marketing',
+      title: 'Small Business Website + Local SEO Launch Pack',
+      description: 'Custom 5-page mobile-ready website with Google Business Profile optimization and contact forms.',
+      discount_badge: '$400 OFF',
+      original_price: 1600,
+      deal_price: 1200,
+      location: 'Remote (Canada & USA)',
+      expires_at: '2027-05-01',
+      image_url: 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=800&q=80',
+      featured: 0,
+    },
+    {
+      pro_id: p(4).id,
+      category_slug: 'auto-services',
+      title: 'Synthetic Oil Change + 40-Point Brake & Tire Check',
+      description: 'Full synthetic oil & filter replacement plus tire rotation, brake pad measurement, and battery test.',
+      discount_badge: '$45 OFF',
+      original_price: 125,
+      deal_price: 80,
+      location: 'Chicago, IL',
+      expires_at: '2027-04-15',
+      image_url: 'https://images.unsplash.com/photo-1486262715619-67b85e0b08d3?auto=format&fit=crop&w=800&q=80',
+      featured: 0,
+    },
+  ];
+
+  const ins = db.prepare(`
+    INSERT INTO deals (
+      pro_id, category_slug, title, description, discount_badge,
+      original_price, deal_price, location, expires_at, image_url, featured
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  for (const d of seedDeals) {
+    ins.run(
+      d.pro_id,
+      d.category_slug,
+      d.title,
+      d.description,
+      d.discount_badge,
+      d.original_price,
+      d.deal_price,
+      d.location,
+      d.expires_at,
+      d.image_url,
+      d.featured
+    );
   }
 }
 

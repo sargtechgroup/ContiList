@@ -208,6 +208,27 @@ export interface ProFinancialMonthly {
   netProfit: number;
 }
 
+export interface DealItem {
+  id: number;
+  pro_id: number;
+  category_slug: string;
+  title: string;
+  description: string;
+  discount_badge: string;
+  original_price: number;
+  deal_price: number;
+  location: string;
+  expires_at: string;
+  image_url: string;
+  featured: boolean;
+  claims_count: number;
+  active?: boolean;
+  pro_rating?: number;
+  pro_reviews_count?: number;
+  pro_verified?: boolean;
+  created_at: string;
+}
+
 export interface ProFinancialsResponse {
   summary: {
     acceptedRevenue: number;

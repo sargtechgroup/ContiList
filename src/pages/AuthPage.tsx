@@ -378,6 +378,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
                       className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:border-blue-500"
                     >
                       <option value="home-garden">Home, Trades & Contractors</option>
+                      <option value="auto-services">Auto Services</option>
                       <option value="business-marketing">Business & Marketing</option>
                       <option value="health-wellness">Health & Wellness</option>
                       <option value="events-entertainment">Events & Entertainment</option>

@@ -820,6 +820,244 @@ app.patch('/api/admin/pros/:id/vetting', (req, res) => {
   res.json({ ok: true, status, idPhotoPurged: purgedId });
 });
 
+// --- FULL ADMIN SITE ENDPOINTS ---
+app.get('/api/admin/overview', (_req, res) => {
+  const usersCount = db.prepare('SELECT COUNT(*) as c FROM users').get().c;
+  const prosCount = db.prepare('SELECT COUNT(*) as c FROM pro_profiles').get().c;
+  const pendingVetting = db
+    .prepare("SELECT COUNT(*) as c FROM pro_profiles WHERE verification_status = 'pending'")
+    .get().c;
+  const requestsCount = db.prepare('SELECT COUNT(*) as c FROM requests').get().c;
+  const quotesCount = db.prepare('SELECT COUNT(*) as c FROM quotes').get().c;
+  const dealsCount = db.prepare('SELECT COUNT(*) as c FROM deals WHERE active = 1').get().c;
+  const dealClaimsCount = db.prepare('SELECT COUNT(*) as c FROM deal_claims').get().c;
+  const creditRevenueUsd = db
+    .prepare('SELECT COALESCE(SUM(amount_usd), 0) as s FROM credit_transactions WHERE credits_delta > 0')
+    .get().s;
+
+  res.json({
+    usersCount,
+    prosCount,
+    pendingVetting,
+    requestsCount,
+    quotesCount,
+    dealsCount,
+    dealClaimsCount,
+    creditRevenueUsd: Number(Number(creditRevenueUsd || 0).toFixed(2)),
+  });
+});
+
+app.get('/api/admin/users', (_req, res) => {
+  const rows = db
+    .prepare(`
+      SELECT u.id, u.uuid, u.name, u.email, u.role, u.phone, u.location, u.created_at,
+             p.id as pro_id, p.business_name, p.credits, p.verification_status
+      FROM users u
+      LEFT JOIN pro_profiles p ON p.user_id = u.id
+      ORDER BY u.id DESC
+    `)
+    .all();
+  res.json(rows);
+});
+
+app.post('/api/admin/pros/:id/credits', (req, res) => {
+  const proId = Number(req.params.id);
+  const delta = Number(req.body?.delta || 0);
+  const reason = String(req.body?.reason || 'Admin credit adjustment / refund').trim();
+  if (!delta) return res.status(400).json({ error: 'Non-zero credit delta required.' });
+
+  const pro = db.prepare('SELECT id, credits FROM pro_profiles WHERE id = ?').get(proId);
+  if (!pro) return res.status(404).json({ error: 'Pro not found.' });
+
+  db.prepare('UPDATE pro_profiles SET credits = MAX(0, credits + ?) WHERE id = ?').run(delta, proId);
+  db.prepare(
+    'INSERT INTO credit_transactions (pro_id, credits_delta, amount_usd, description) VALUES (?, ?, ?, ?)'
+  ).run(proId, delta, Number((Math.abs(delta) * CREDIT_PRICE_USD).toFixed(2)), reason);
+
+  res.json({ ok: true });
+});
+
+app.get('/api/admin/requests', (_req, res) => {
+  const rows = db
+    .prepare(`
+      SELECT r.*, u.name as customer_name, u.email as customer_email,
+             (SELECT COUNT(*) FROM quotes q WHERE q.request_id = r.id) as quotes_count
+      FROM requests r
+      JOIN users u ON u.id = r.customer_id
+      ORDER BY r.id DESC
+    `)
+    .all();
+  res.json(rows);
+});
+
+app.delete('/api/admin/requests/:id', (req, res) => {
+  db.prepare('DELETE FROM requests WHERE id = ?').run(Number(req.params.id));
+  res.json({ ok: true });
+});
+
+// --- LOCAL DEALS & COUPONS (GROUPON-STYLE) ---
+app.get('/api/deals', (req, res) => {
+  const { category = '', q = '' } = req.query;
+  const rows = db
+    .prepare(`
+      SELECT d.*, p.rating as pro_rating, p.reviews_count as pro_reviews_count, p.verified as pro_verified
+      FROM deals d
+      JOIN pro_profiles p ON p.id = d.pro_id
+      WHERE d.active = 1
+      ORDER BY d.featured DESC, d.id DESC
+    `)
+    .all();
+
+  let list = rows.map((d) => ({
+    ...d,
+    featured: Boolean(d.featured),
+    pro_verified: Boolean(d.pro_verified),
+  }));
+
+  if (category && category !== 'all') {
+    list = list.filter((d) => d.category_slug === category);
+  }
+  if (q && String(q).trim()) {
+    const term = String(q).trim().toLowerCase();
+    list = list.filter(
+      (d) =>
+        d.title.toLowerCase().includes(term) ||
+        d.description.toLowerCase().includes(term) ||
+        d.location.toLowerCase().includes(term)
+    );
+  }
+  res.json(list);
+});
+
+app.get('/api/pros/me/deals', authMiddleware, (req, res) => {
+  if (req.user.role !== 'pro') return res.status(403).json({ error: 'Pro account required.' });
+  const pro = db.prepare('SELECT id FROM pro_profiles WHERE user_id = ?').get(req.user.id);
+  if (!pro) return res.status(404).json({ error: 'Pro profile not found.' });
+  const rows = db.prepare('SELECT * FROM deals WHERE pro_id = ? ORDER BY id DESC').all(pro.id);
+  res.json(rows.map((d) => ({ ...d, featured: Boolean(d.featured), active: Boolean(d.active) })));
+});
+
+app.post('/api/deals', authMiddleware, (req, res) => {
+  if (req.user.role !== 'pro') return res.status(403).json({ error: 'Pro account required.' });
+  const pro = db.prepare('SELECT * FROM pro_profiles WHERE user_id = ?').get(req.user.id);
+  if (!pro) return res.status(404).json({ error: 'Pro profile not found.' });
+
+  const {
+    category_slug = 'home-garden',
+    title,
+    description,
+    discount_badge,
+    original_price,
+    deal_price,
+    location,
+    expires_at = '',
+    image_url = '',
+    featured = false,
+  } = req.body || {};
+
+  if (!title || !description || !original_price || !deal_price) {
+    return res.status(400).json({ error: 'Title, description, original price, and deal price are required.' });
+  }
+
+  const creditCost = featured ? 5 : 2;
+  if (pro.credits < creditCost) {
+    return res.status(402).json({
+      error: `Posting a ${featured ? 'Featured' : 'Standard'} Deal costs ${creditCost} credits ($${(creditCost * CREDIT_PRICE_USD).toFixed(2)}). Your balance is ${pro.credits} credits.`,
+    });
+  }
+
+  const orig = Number(original_price);
+  const sale = Number(deal_price);
+  const pct = orig > 0 ? Math.max(5, Math.round(((orig - sale) / orig) * 100)) : 20;
+  const badge = String(discount_badge || `${pct}% OFF`).trim();
+
+  db.prepare('UPDATE pro_profiles SET credits = credits - ? WHERE id = ?').run(creditCost, pro.id);
+  db.prepare(
+    'INSERT INTO credit_transactions (pro_id, credits_delta, amount_usd, description) VALUES (?, ?, ?, ?)'
+  ).run(
+    pro.id,
+    -creditCost,
+    Number((creditCost * CREDIT_PRICE_USD).toFixed(2)),
+    `Published ${featured ? 'Featured ' : ''}Local Deal: ${title.trim()}`
+  );
+
+  const ins = db
+    .prepare(`
+      INSERT INTO deals (
+        pro_id, category_slug, title, description, discount_badge,
+        original_price, deal_price, location, expires_at, image_url, featured
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `)
+    .run(
+      pro.id,
+      category_slug,
+      title.trim(),
+      description.trim(),
+      badge,
+      orig,
+      sale,
+      String(location || pro.location).trim(),
+      String(expires_at).trim(),
+      String(image_url).trim() ||
+        'https://images.unsplash.com/photo-1581578731548-c64695cc6952?auto=format&fit=crop&w=800&q=80',
+      featured ? 1 : 0
+    );
+
+  const created = db.prepare('SELECT * FROM deals WHERE id = ?').get(Number(ins.lastInsertRowid));
+  res.status(201).json({ deal: created, user: getFullUser(req.user.id) });
+});
+
+app.post('/api/deals/:id/claim', optionalAuth, (req, res) => {
+  const dealId = Number(req.params.id);
+  const deal = db
+    .prepare(`
+      SELECT d.*, p.business_name, p.location as pro_location, u.phone as pro_phone, u.email as pro_email
+      FROM deals d
+      JOIN pro_profiles p ON p.id = d.pro_id
+      JOIN users u ON u.id = p.user_id
+      WHERE d.id = ? AND d.active = 1
+    `)
+    .get(dealId);
+  if (!deal) return res.status(404).json({ error: 'Deal not found.' });
+
+  const email = req.user?.email || String(req.body?.email || '').trim().toLowerCase();
+  if (!email) {
+    return res.status(400).json({ error: 'Please enter your email (or sign in) to claim this voucher.' });
+  }
+
+  const voucherCode = `CL-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+  db.prepare('INSERT INTO deal_claims (deal_id, customer_id, customer_email, voucher_code) VALUES (?, ?, ?, ?)').run(
+    dealId,
+    req.user?.id || null,
+    email,
+    voucherCode
+  );
+  db.prepare('UPDATE deals SET claims_count = claims_count + 1 WHERE id = ?').run(dealId);
+
+  res.status(201).json({
+    voucher_code: voucherCode,
+    business_name: deal.business_name,
+    pro_id: deal.pro_id,
+    pro_phone: deal.pro_phone || 'Contact via ContiList',
+    pro_email: deal.pro_email,
+    deal_title: deal.title,
+    deal_price: deal.deal_price,
+  });
+});
+
+app.delete('/api/deals/:id', authMiddleware, (req, res) => {
+  const dealId = Number(req.params.id);
+  const pro = db.prepare('SELECT id FROM pro_profiles WHERE user_id = ?').get(req.user.id);
+  if (!pro) return res.status(403).json({ error: 'Pro account required.' });
+  db.prepare('DELETE FROM deals WHERE id = ? AND pro_id = ?').run(dealId, pro.id);
+  res.json({ ok: true });
+});
+
+app.delete('/api/admin/deals/:id', (req, res) => {
+  db.prepare('DELETE FROM deals WHERE id = ?').run(Number(req.params.id));
+  res.json({ ok: true });
+});
+
 app.get('/api/pricing/credits', (_req, res) => {
   res.json({
     pricePerCreditUsd: CREDIT_PRICE_USD,

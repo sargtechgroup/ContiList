@@ -7,26 +7,87 @@ import {
   ExternalLink,
   FileCheck2,
   MapPin,
+  Users,
+  DollarSign,
+  Tag,
+  Trash2,
+  Coins,
+  LayoutDashboard,
 } from 'lucide-react';
 import { api } from '../lib/api';
-import type { ProProfile } from '../types';
+import type { DealItem, ProProfile } from '../types';
+
+interface AdminOverview {
+  usersCount: number;
+  prosCount: number;
+  pendingVetting: number;
+  requestsCount: number;
+  quotesCount: number;
+  dealsCount: number;
+  dealClaimsCount: number;
+  creditRevenueUsd: number;
+}
+
+interface AdminUserRow {
+  id: number;
+  uuid: string;
+  name: string;
+  email: string;
+  role: string;
+  phone: string;
+  location: string;
+  pro_id: number | null;
+  business_name: string | null;
+  credits: number | null;
+  verification_status: string | null;
+}
+
+interface AdminRequestRow {
+  id: number;
+  title: string;
+  service_name: string;
+  location: string;
+  budget: string;
+  status: string;
+  customer_name: string;
+  customer_email: string;
+  quotes_count: number;
+  created_at: string;
+}
 
 export function AdminVettingPage() {
+  const [tab, setTab] = useState<'overview' | 'vetting' | 'users' | 'requests' | 'deals'>('overview');
+  const [overview, setOverview] = useState<AdminOverview | null>(null);
   const [pros, setPros] = useState<ProProfile[]>([]);
+  const [users, setUsers] = useState<AdminUserRow[]>([]);
+  const [requests, setRequests] = useState<AdminRequestRow[]>([]);
+  const [deals, setDeals] = useState<DealItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [notesById, setNotesById] = useState<Record<number, string>>({});
   const [banner, setBanner] = useState('');
 
-  const loadPros = () => {
+  const loadAll = () => {
     setLoading(true);
-    api<ProProfile[]>('/api/admin/pros/vetting')
-      .then(setPros)
-      .catch(() => setPros([]))
+    Promise.all([
+      api<AdminOverview>('/api/admin/overview'),
+      api<ProProfile[]>('/api/admin/pros/vetting'),
+      api<AdminUserRow[]>('/api/admin/users'),
+      api<AdminRequestRow[]>('/api/admin/requests'),
+      api<DealItem[]>('/api/deals'),
+    ])
+      .then(([ov, pr, us, rq, dl]) => {
+        setOverview(ov);
+        setPros(pr);
+        setUsers(us);
+        setRequests(rq);
+        setDeals(dl);
+      })
+      .catch(() => {})
       .finally(() => setLoading(false));
   };
 
   useEffect(() => {
-    loadPros();
+    loadAll();
   }, []);
 
   const handleDecision = async (proId: number, status: 'verified' | 'rejected' | 'pending') => {
@@ -40,29 +101,70 @@ export function AdminVettingPage() {
         }
       );
       setBanner(
-        `Updated pro #${proId} to "${status}".${
-          res.idPhotoPurged ? ' Government ID photo has been permanently deleted from server.' : ''
+        `Updated Pro #${proId} to "${status}".${
+          res.idPhotoPurged ? ' Government ID photo was permanently deleted from disk & DB.' : ''
         }`
       );
-      loadPros();
+      loadAll();
     } catch {
       setBanner('Failed to update vetting status.');
     }
   };
 
+  const handleGrantCredits = async (proId: number, delta: number) => {
+    setBanner('');
+    try {
+      await api(`/api/admin/pros/${proId}/credits`, {
+        method: 'POST',
+        body: JSON.stringify({
+          delta,
+          reason: delta > 0 ? 'Admin credit refund / bonus' : 'Admin credit adjustment',
+        }),
+      });
+      setBanner(`Adjusted Pro #${proId} credits by ${delta > 0 ? `+${delta}` : delta}.`);
+      loadAll();
+    } catch {
+      setBanner('Failed to adjust credits.');
+    }
+  };
+
+  const handleDeleteRequest = async (id: number) => {
+    await api(`/api/admin/requests/${id}`, { method: 'DELETE' });
+    setBanner(`Removed request #${id}.`);
+    loadAll();
+  };
+
+  const handleDeleteDeal = async (id: number) => {
+    await api(`/api/admin/deals/${id}`, { method: 'DELETE' });
+    setBanner(`Removed deal #${id}.`);
+    loadAll();
+  };
+
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-      <div className="mb-8">
-        <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-blue-600 mb-1">
-          <ShieldCheck className="w-4 h-4" /> ContiList Operator Panel
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-9">
+      <div className="bg-slate-900 text-white rounded-3xl p-6 sm:p-8 mb-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-blue-400 mb-1">
+            <LayoutDashboard className="w-4 h-4" /> ContiList.com Admin Site
+          </div>
+          <h1 className="font-display text-2xl sm:text-3xl font-extrabold">
+            Operations, Vetting & Moderation
+          </h1>
+          <p className="text-slate-300 text-sm mt-1">
+            Manually verify pros (auto-purging Gov IDs), manage user credits/refunds, and moderate
+            leads & local deals.
+          </p>
         </div>
-        <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-900">
-          Pro Vetting & Verification Queue
-        </h1>
-        <p className="text-sm text-slate-600 mt-1">
-          Review trade licenses, liability insurance, business registrations (CA BN / US EIN), and
-          uploaded documents before granting the Verified Pro badge.
-        </p>
+        {overview && (
+          <div className="bg-slate-800 border border-slate-700 rounded-2xl px-5 py-3 text-right">
+            <div className="text-[11px] uppercase font-bold text-slate-400">
+              Pending Manual Vetting
+            </div>
+            <div className="font-display text-2xl font-extrabold text-amber-400">
+              {overview.pendingVetting} Pros
+            </div>
+          </div>
+        )}
       </div>
 
       {banner && (
@@ -71,166 +173,333 @@ export function AdminVettingPage() {
         </div>
       )}
 
+      {/* Admin Tabs */}
+      <div className="flex items-center gap-2 border-b border-slate-200 mb-6 overflow-x-auto">
+        {[
+          { id: 'overview', label: 'Overview' },
+          { id: 'vetting', label: `Pro Vetting (${overview?.pendingVetting ?? 0} Pending)` },
+          { id: 'users', label: `Users & Credits (${users.length})` },
+          { id: 'requests', label: `Leads Moderation (${requests.length})` },
+          { id: 'deals', label: `Local Deals (${deals.length})` },
+        ].map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() =>
+              setTab(t.id as 'overview' | 'vetting' | 'users' | 'requests' | 'deals')
+            }
+            className={`px-4 py-3 text-sm font-semibold border-b-2 whitespace-nowrap cursor-pointer ${
+              tab === t.id
+                ? 'border-blue-600 text-blue-600'
+                : 'border-transparent text-slate-500 hover:text-slate-900'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
       {loading ? (
-        <div className="space-y-4">
-          {[1, 2, 3].map((n) => (
-            <div key={n} className="h-36 rounded-2xl bg-slate-200/70 animate-pulse" />
-          ))}
-        </div>
+        <div className="h-48 rounded-3xl bg-slate-200/70 animate-pulse" />
       ) : (
-        <div className="space-y-4">
-          {pros.map((pro) => {
-            const st = pro.verification_status || (pro.verified ? 'verified' : 'pending');
-            return (
-              <div
-                key={pro.id}
-                className="bg-white rounded-2xl border border-slate-200 p-6 flex flex-col lg:flex-row justify-between gap-6"
-              >
-                <div className="space-y-2 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="font-display font-bold text-lg text-slate-900">
-                      {pro.business_name}
-                    </h2>
-                    <span
-                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase ${
-                        st === 'verified'
-                          ? 'bg-emerald-50 text-emerald-700'
-                          : st === 'rejected'
-                          ? 'bg-red-50 text-red-700'
-                          : 'bg-amber-50 text-amber-800'
-                      }`}
-                    >
-                      {st === 'verified' ? (
-                        <CheckCircle2 className="w-3 h-3" />
-                      ) : st === 'rejected' ? (
-                        <XCircle className="w-3 h-3" />
-                      ) : (
-                        <Clock className="w-3 h-3" />
-                      )}
-                      {st}
-                    </span>
+        <>
+          {/* OVERVIEW */}
+          {tab === 'overview' && overview && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {[
+                { label: 'Total Users', val: overview.usersCount, sub: `${overview.prosCount} Pros`, icon: Users },
+                { label: 'Credit Pack Revenue', val: `$${overview.creditRevenueUsd.toFixed(2)}`, sub: '$2.50 / credit rate', icon: DollarSign },
+                { label: 'Service Requests', val: overview.requestsCount, sub: `${overview.quotesCount} quotes sent`, icon: ShieldCheck },
+                { label: 'Active Local Deals', val: overview.dealsCount, sub: `${overview.dealClaimsCount} vouchers claimed`, icon: Tag },
+              ].map((k) => (
+                <div key={k.label} className="bg-white rounded-2xl border border-slate-200 p-5">
+                  <div className="flex items-center justify-between text-xs font-semibold text-slate-500 mb-2">
+                    <span>{k.label}</span>
+                    <k.icon className="w-4 h-4 text-blue-600" />
                   </div>
-
-                  <div className="text-xs text-slate-500 flex flex-wrap items-center gap-x-4 gap-y-1">
-                    <span>
-                      Owner: <strong className="text-slate-800">{pro.owner_name}</strong> ({pro.owner_email})
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <MapPin className="w-3 h-3" /> {pro.location} ({pro.service_radius_miles || 25} mi)
-                    </span>
-                    {pro.user_uuid && (
-                      <span className="font-mono text-[11px]">UUID: {pro.user_uuid}</span>
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 pt-2 text-xs">
-                    <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
-                      <div className="text-[10px] uppercase font-bold text-slate-400">License #</div>
-                      <div className="font-semibold text-slate-800">
-                        {pro.license_number || 'Not provided'}
-                      </div>
-                    </div>
-                    <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
-                      <div className="text-[10px] uppercase font-bold text-slate-400">Insurance</div>
-                      <div className="font-semibold text-slate-800">
-                        {pro.insurance_provider
-                          ? `${pro.insurance_provider} ${pro.insurance_policy || ''}`
-                          : 'Not provided'}
-                      </div>
-                    </div>
-                    <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
-                      <div className="text-[10px] uppercase font-bold text-slate-400">BN / EIN</div>
-                      <div className="font-semibold text-slate-800">
-                        {pro.business_registration || 'Not provided'}
-                      </div>
-                    </div>
-                    <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
-                      <div className="text-[10px] uppercase font-bold text-slate-400">Metrics</div>
-                      <div className="font-semibold text-slate-800">
-                        {pro.years_experience} yrs • {pro.crew_size || 'Solo Pro'}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-3 pt-1 text-xs">
-                    {pro.id_doc_url ? (
-                      <a
-                        href={pro.id_doc_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 font-semibold text-amber-800 hover:bg-amber-100"
-                      >
-                        <FileCheck2 className="w-3.5 h-3.5" /> Inspect Gov ID (Auto-deletes on review)
-                      </a>
-                    ) : pro.id_verified_at ? (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-semibold">
-                        <CheckCircle2 className="w-3.5 h-3.5" /> Gov ID Verified & Permanently Deleted
-                      </span>
-                    ) : null}
-                    {pro.vetting_doc_url && (
-                      <a
-                        href={pro.vetting_doc_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 font-semibold text-blue-600 hover:underline"
-                      >
-                        <FileCheck2 className="w-3.5 h-3.5" /> Trade License Doc
-                      </a>
-                    )}
-                    {pro.insurance_doc_url && (
-                      <a
-                        href={pro.insurance_doc_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 font-semibold text-blue-600 hover:underline"
-                      >
-                        <FileCheck2 className="w-3.5 h-3.5" /> Insurance COI Doc
-                      </a>
-                    )}
-                    {pro.website && (
-                      <a
-                        href={pro.website.startsWith('http') ? pro.website : `https://${pro.website}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 font-semibold text-slate-600 hover:text-blue-600"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" /> {pro.website}
-                      </a>
-                    )}
-                  </div>
+                  <div className="font-display text-2xl font-extrabold text-slate-900">{k.val}</div>
+                  <div className="text-xs text-slate-500 mt-1">{k.sub}</div>
                 </div>
+              ))}
+            </div>
+          )}
 
-                <div className="lg:w-64 shrink-0 flex flex-col justify-between gap-2 lg:border-l lg:border-slate-100 lg:pl-5">
-                  <input
-                    type="text"
-                    value={notesById[pro.id] ?? pro.vetting_notes ?? ''}
-                    onChange={(e) =>
-                      setNotesById((prev) => ({ ...prev, [pro.id]: e.target.value }))
-                    }
-                    placeholder="Reviewer note (optional)..."
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
-                  />
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleDecision(pro.id, 'verified')}
-                      className="flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
-                    >
-                      Approve & Verify
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDecision(pro.id, 'rejected')}
-                      className="flex-1 py-2 rounded-xl border border-red-200 hover:bg-red-50 text-red-700 text-xs font-bold cursor-pointer"
-                    >
-                      Request Docs
-                    </button>
+          {/* PRO VETTING QUEUE */}
+          {tab === 'vetting' && (
+            <div className="space-y-4">
+              {pros.map((pro) => {
+                const st = pro.verification_status || (pro.verified ? 'verified' : 'pending');
+                return (
+                  <div
+                    key={pro.id}
+                    className="bg-white rounded-2xl border border-slate-200 p-6 flex flex-col lg:flex-row justify-between gap-6"
+                  >
+                    <div className="space-y-2 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="font-display font-bold text-lg text-slate-900">
+                          {pro.business_name}
+                        </h2>
+                        <span
+                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase ${
+                            st === 'verified'
+                              ? 'bg-emerald-50 text-emerald-700'
+                              : st === 'rejected'
+                              ? 'bg-red-50 text-red-700'
+                              : 'bg-amber-50 text-amber-800'
+                          }`}
+                        >
+                          {st === 'verified' ? (
+                            <CheckCircle2 className="w-3 h-3" />
+                          ) : st === 'rejected' ? (
+                            <XCircle className="w-3 h-3" />
+                          ) : (
+                            <Clock className="w-3 h-3" />
+                          )}
+                          {st}
+                        </span>
+                      </div>
+
+                      <div className="text-xs text-slate-500 flex flex-wrap items-center gap-x-4 gap-y-1">
+                        <span>
+                          Owner: <strong className="text-slate-800">{pro.owner_name}</strong> (
+                          {pro.owner_email})
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <MapPin className="w-3 h-3" /> {pro.location}
+                        </span>
+                        {pro.user_uuid && (
+                          <span className="font-mono text-[11px]">UUID: {pro.user_uuid}</span>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 pt-2 text-xs">
+                        <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
+                          <div className="text-[10px] uppercase font-bold text-slate-400">
+                            License #
+                          </div>
+                          <div className="font-semibold text-slate-800">
+                            {pro.license_number || 'Not provided'}
+                          </div>
+                        </div>
+                        <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
+                          <div className="text-[10px] uppercase font-bold text-slate-400">
+                            Insurance
+                          </div>
+                          <div className="font-semibold text-slate-800">
+                            {pro.insurance_provider
+                              ? `${pro.insurance_provider} ${pro.insurance_policy || ''}`
+                              : 'Not provided'}
+                          </div>
+                        </div>
+                        <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
+                          <div className="text-[10px] uppercase font-bold text-slate-400">
+                            BN / EIN
+                          </div>
+                          <div className="font-semibold text-slate-800">
+                            {pro.business_registration || 'Not provided'}
+                          </div>
+                        </div>
+                        <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
+                          <div className="text-[10px] uppercase font-bold text-slate-400">
+                            Metrics
+                          </div>
+                          <div className="font-semibold text-slate-800">
+                            {pro.years_experience} yrs • {pro.crew_size || 'Solo Pro'}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-3 pt-1 text-xs">
+                        {pro.id_doc_url ? (
+                          <a
+                            href={pro.id_doc_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 font-semibold text-amber-800 hover:bg-amber-100"
+                          >
+                            <FileCheck2 className="w-3.5 h-3.5" /> Inspect Gov ID (Auto-deletes on
+                            review)
+                          </a>
+                        ) : pro.id_verified_at ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-semibold">
+                            <CheckCircle2 className="w-3.5 h-3.5" /> Gov ID Verified & Purged
+                          </span>
+                        ) : null}
+                        {pro.vetting_doc_url && (
+                          <a
+                            href={pro.vetting_doc_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 font-semibold text-blue-600 hover:underline"
+                          >
+                            <FileCheck2 className="w-3.5 h-3.5" /> Trade License Doc
+                          </a>
+                        )}
+                        {pro.insurance_doc_url && (
+                          <a
+                            href={pro.insurance_doc_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 font-semibold text-blue-600 hover:underline"
+                          >
+                            <FileCheck2 className="w-3.5 h-3.5" /> Insurance COI Doc
+                          </a>
+                        )}
+                        {pro.website && (
+                          <a
+                            href={
+                              pro.website.startsWith('http')
+                                ? pro.website
+                                : `https://${pro.website}`
+                            }
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 font-semibold text-slate-600 hover:text-blue-600"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5" /> {pro.website}
+                          </a>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="lg:w-64 shrink-0 flex flex-col justify-between gap-2 lg:border-l lg:border-slate-100 lg:pl-5">
+                      <input
+                        type="text"
+                        value={notesById[pro.id] ?? pro.vetting_notes ?? ''}
+                        onChange={(e) =>
+                          setNotesById((prev) => ({ ...prev, [pro.id]: e.target.value }))
+                        }
+                        placeholder="Reviewer note (optional)..."
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                      />
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleDecision(pro.id, 'verified')}
+                          className="flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+                        >
+                          Approve & Verify
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDecision(pro.id, 'rejected')}
+                          className="flex-1 py-2 rounded-xl border border-red-200 hover:bg-red-50 text-red-700 text-xs font-bold cursor-pointer"
+                        >
+                          Request Docs
+                        </button>
+                      </div>
+                    </div>
                   </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* USERS & CREDITS */}
+          {tab === 'users' && (
+            <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 text-slate-500 uppercase font-bold">
+                  <tr>
+                    <th className="px-5 py-3">User / UUID</th>
+                    <th className="px-4 py-3">Role</th>
+                    <th className="px-4 py-3">Location</th>
+                    <th className="px-4 py-3">Credits</th>
+                    <th className="px-5 py-3 text-right">Credit Refund / Grant</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {users.map((u) => (
+                    <tr key={u.id} className="hover:bg-slate-50/70">
+                      <td className="px-5 py-3">
+                        <div className="font-bold text-slate-900">
+                          {u.name} {u.business_name ? `(${u.business_name})` : ''}
+                        </div>
+                        <div className="text-slate-500">{u.email}</div>
+                        <div className="font-mono text-[10px] text-slate-400">{u.uuid}</div>
+                      </td>
+                      <td className="px-4 py-3 capitalize font-semibold">{u.role}</td>
+                      <td className="px-4 py-3 text-slate-600">{u.location || '—'}</td>
+                      <td className="px-4 py-3 font-bold text-slate-900">
+                        {u.role === 'pro' ? `${u.credits ?? 0} cr` : '—'}
+                      </td>
+                      <td className="px-5 py-3 text-right">
+                        {u.pro_id ? (
+                          <button
+                            type="button"
+                            onClick={() => handleGrantCredits(u.pro_id!, 10)}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 font-bold cursor-pointer"
+                          >
+                            <Coins className="w-3.5 h-3.5" /> +10 Credits
+                          </button>
+                        ) : (
+                          <span className="text-slate-400">Customer</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {/* REQUESTS MODERATION */}
+          {tab === 'requests' && (
+            <div className="space-y-3">
+              {requests.map((r) => (
+                <div
+                  key={r.id}
+                  className="bg-white rounded-2xl border border-slate-200 p-4 flex items-center justify-between gap-4"
+                >
+                  <div>
+                    <div className="text-xs font-bold text-blue-600">
+                      {r.service_name} • {r.status.toUpperCase()} • {r.quotes_count} quotes
+                    </div>
+                    <div className="font-bold text-sm text-slate-900">{r.title}</div>
+                    <div className="text-xs text-slate-500">
+                      {r.customer_name} ({r.customer_email}) • {r.location} • {r.budget}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteRequest(r.id)}
+                    className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-red-200 hover:bg-red-50 text-red-700 text-xs font-semibold cursor-pointer shrink-0"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> Remove
+                  </button>
                 </div>
-              </div>
-            );
-          })}
-        </div>
+              ))}
+            </div>
+          )}
+
+          {/* DEALS MODERATION */}
+          {tab === 'deals' && (
+            <div className="space-y-3">
+              {deals.map((d) => (
+                <div
+                  key={d.id}
+                  className="bg-white rounded-2xl border border-slate-200 p-4 flex items-center justify-between gap-4"
+                >
+                  <div>
+                    <div className="text-xs font-bold text-emerald-700">
+                      {d.discount_badge} • ${d.deal_price} (was ${d.original_price}) •{' '}
+                      {d.claims_count} claimed
+                    </div>
+                    <div className="font-bold text-sm text-slate-900">{d.title}</div>
+                    <div className="text-xs text-slate-500">{d.location}</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteDeal(d.id)}
+                    className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-red-200 hover:bg-red-50 text-red-700 text-xs font-semibold cursor-pointer shrink-0"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> Delete Deal
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </>
       )}
     </div>
   );

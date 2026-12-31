@@ -11,6 +11,7 @@ import { ProDashboardPage } from './pages/ProDashboardPage';
 import { MessagesPage } from './pages/MessagesPage';
 import { LegalPage } from './pages/LegalPage';
 import { AdminVettingPage } from './pages/AdminVettingPage';
+import { DealsPage } from './pages/DealsPage';
 
 export function App() {
   return (
@@ -34,6 +35,7 @@ export function App() {
               <Route path="/cookies" element={<LegalPage doc="cookies" />} />
               <Route path="/pro-policy" element={<LegalPage doc="pro-policy" />} />
               <Route path="/safety" element={<LegalPage doc="safety" />} />
+              <Route path="/deals" element={<DealsPage />} />
               <Route path="/admin" element={<AdminVettingPage />} />
             </Routes>
           </main>

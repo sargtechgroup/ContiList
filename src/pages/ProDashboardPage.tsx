@@ -31,6 +31,7 @@ import { useAuth } from '../context/AuthContext';
 import type {
   CreditPack,
   CreditTransaction,
+  DealItem,
   ProFinancialsResponse,
   ProPhoto,
   Quote,
@@ -41,14 +42,16 @@ import { LocationAutocomplete } from '../components/LocationAutocomplete';
 import { ProFinancialsTab } from '../components/ProFinancialsTab';
 import { ProProfileEditorTab } from '../components/ProProfileEditorTab';
 import { ProVerificationTab } from '../components/ProVerificationTab';
+import { ProDealsTab } from '../components/ProDealsTab';
 
 const CREDIT_PRICE_USD = 2.5;
 
 export function ProDashboardPage() {
   const { user, demoLogin, refreshUser } = useAuth();
-  const [tab, setTab] = useState<'leads' | 'quotes' | 'financials' | 'photos' | 'verification' | 'billing' | 'profile'>('leads');
+  const [tab, setTab] = useState<'leads' | 'quotes' | 'deals' | 'financials' | 'photos' | 'verification' | 'billing' | 'profile'>('leads');
   const [leads, setLeads] = useState<ServiceRequest[]>([]);
   const [myQuotes, setMyQuotes] = useState<Quote[]>([]);
+  const [myDeals, setMyDeals] = useState<DealItem[]>([]);
   const [financials, setFinancials] = useState<ProFinancialsResponse | null>(null);
   const [photos, setPhotos] = useState<ProPhoto[]>([]);
   const [packs, setPacks] = useState<CreditPack[]>([]);
@@ -104,14 +107,16 @@ export function ProDashboardPage() {
       api<CreditTransaction[]>('/api/pros/credits/history'),
       api<ProPhoto[]>('/api/pros/me/photos'),
       api<ProFinancialsResponse>('/api/pros/me/financials'),
+      api<DealItem[]>('/api/pros/me/deals'),
     ])
-      .then(([l, q, pricing, txns, myPhotos, fin]) => {
+      .then(([l, q, pricing, txns, myPhotos, fin, dls]) => {
         setLeads(l);
         setMyQuotes(q);
         setPacks(pricing.packs);
         setTransactions(txns);
         setPhotos(myPhotos);
         setFinancials(fin);
+        setMyDeals(dls);
       })
       .catch(() => {})
       .finally(() => setLoading(false));
@@ -389,6 +394,7 @@ export function ProDashboardPage() {
         {[
           { id: 'leads', label: `Available Leads (${leads.length})` },
           { id: 'quotes', label: `My Sent Quotes (${myQuotes.length})` },
+          { id: 'deals', label: `Local Deals (${myDeals.length})` },
           { id: 'financials', label: 'Financials & ROI' },
           { id: 'photos', label: `Photo Book (${photos.length})` },
           { id: 'verification', label: 'Verification & Docs' },
@@ -403,6 +409,7 @@ export function ProDashboardPage() {
                 t.id as
                   | 'leads'
                   | 'quotes'
+                  | 'deals'
                   | 'financials'
                   | 'photos'
                   | 'verification'
@@ -442,7 +449,8 @@ export function ProDashboardPage() {
             >
               <option value="mine">My Matched Categories Only</option>
               <option value="all">All Categories</option>
-              <option value="home-garden">Home & Garden</option>
+              <option value="home-garden">Home, Trades & Contractors</option>
+              <option value="auto-services">Auto Services</option>
               <option value="business-marketing">Business & Marketing</option>
               <option value="health-wellness">Health & Wellness</option>
               <option value="events-entertainment">Events & Entertainment</option>
@@ -675,6 +683,18 @@ export function ProDashboardPage() {
             ))
           )}
         </div>
+      )}
+
+      {/* LOCAL DEALS / COUPONS TAB */}
+      {tab === 'deals' && (
+        <ProDealsTab
+          deals={myDeals}
+          defaultLocation={pro?.location || ''}
+          onChanged={async () => {
+            await refreshUser();
+            loadData();
+          }}
+        />
       )}
 
       {/* FINANCIALS & ROI TAB */}

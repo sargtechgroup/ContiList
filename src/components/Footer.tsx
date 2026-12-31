@@ -34,9 +34,9 @@ export function Footer() {
             </h4>
             <ul className="space-y-2.5 text-sm">
               <li><Link to="/request" className="hover:text-white transition-colors">Get Free Quotes</Link></li>
-              <li><Link to="/request?category=home-garden" className="hover:text-white transition-colors">Home & Garden</Link></li>
-              <li><Link to="/request?category=business-marketing" className="hover:text-white transition-colors">Business & Marketing</Link></li>
-              <li><Link to="/request?category=events-entertainment" className="hover:text-white transition-colors">Events & Entertainment</Link></li>
+              <li><Link to="/deals" className="hover:text-white transition-colors">Local Deals & Coupons</Link></li>
+              <li><Link to="/request?category=auto-services" className="hover:text-white transition-colors">Auto Services</Link></li>
+              <li><Link to="/request?category=home-garden" className="hover:text-white transition-colors">Home, Trades & Contractors</Link></li>
               <li><Link to="/dashboard" className="hover:text-white transition-colors">Manage My Requests</Link></li>
             </ul>
           </div>
@@ -87,6 +87,9 @@ export function Footer() {
             </Link>
             <Link to="/safety" className="hover:text-white transition-colors">
               Trust & Safety
+            </Link>
+            <Link to="/admin" className="hover:text-white transition-colors">
+              Admin
             </Link>
           </div>
         </div>
