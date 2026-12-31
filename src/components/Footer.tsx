@@ -58,11 +58,11 @@ export function Footer() {
               Popular Services
             </h4>
             <ul className="space-y-2.5 text-sm">
-              <li><Link to="/request?service=house-cleaning" className="hover:text-white transition-colors">House Cleaning</Link></li>
-              <li><Link to="/request?service=web-design" className="hover:text-white transition-colors">Web Design & SEO</Link></li>
-              <li><Link to="/request?service=landscaping" className="hover:text-white transition-colors">Landscaping & Gardening</Link></li>
-              <li><Link to="/request?service=plumbing" className="hover:text-white transition-colors">Plumbing & Repairs</Link></li>
-              <li><Link to="/request?service=wedding-photography" className="hover:text-white transition-colors">Wedding Photography</Link></li>
+              <li><Link to="/services/plumbing/toronto-on" className="hover:text-white transition-colors">Plumbing in Toronto, ON</Link></li>
+              <li><Link to="/services/hvac-furnace/calgary-ab" className="hover:text-white transition-colors">HVAC & Furnace in Calgary, AB</Link></li>
+              <li><Link to="/services/auto-detailing/vancouver-bc" className="hover:text-white transition-colors">Auto Detailing in Vancouver, BC</Link></li>
+              <li><Link to="/services/carpet-cleaning/austin-tx" className="hover:text-white transition-colors">Carpet Cleaning in Austin, TX</Link></li>
+              <li><Link to="/services/electrical-services/chicago-il" className="hover:text-white transition-colors">Electricians in Chicago, IL</Link></li>
             </ul>
           </div>
         </div>

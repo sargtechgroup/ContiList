@@ -25,6 +25,8 @@ import {
   Globe,
   Copy,
   Building2,
+  Crown,
+  Zap,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
@@ -158,6 +160,23 @@ export function ProDashboardPage() {
       // ignore
     } finally {
       setPurchasingPack(null);
+    }
+  };
+
+  const handleTogglePriority = async (subscribe: boolean) => {
+    try {
+      await api(subscribe ? '/api/pros/priority/subscribe' : '/api/pros/priority/cancel', {
+        method: 'POST',
+      });
+      await refreshUser();
+      loadData();
+      setBannerMsg(
+        subscribe
+          ? 'Welcome to ContiList Priority ($79/mo)! +20 monthly credits added, 5-minute early lead access enabled, and 1 free Featured Deal slot unlocked.'
+          : 'ContiList Priority membership cancelled. Your remaining credits stay in your wallet.'
+      );
+    } catch (err) {
+      setBannerMsg(err instanceof Error ? err.message : 'Could not update Priority plan.');
     }
   };
 
@@ -308,8 +327,15 @@ export function ProDashboardPage() {
       {/* Pro Header & Credits */}
       <div className="bg-slate-900 text-white rounded-3xl p-6 sm:p-8 mb-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
         <div>
-          <div className="inline-flex items-center gap-1.5 text-emerald-400 text-xs font-semibold uppercase tracking-wider mb-1">
-            <UserCheck className="w-4 h-4" /> Verified ContiList Pro
+          <div className="flex flex-wrap items-center gap-2 mb-1">
+            <span className="inline-flex items-center gap-1.5 text-emerald-400 text-xs font-semibold uppercase tracking-wider">
+              <UserCheck className="w-4 h-4" /> Verified ContiList Pro
+            </span>
+            {pro?.priority_plan && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[11px] font-extrabold uppercase">
+                <Crown className="w-3 h-3" /> Priority Member
+              </span>
+            )}
           </div>
           <h1 className="font-display text-2xl sm:text-3xl font-extrabold">
             {pro?.business_name || user.name}
@@ -498,8 +524,14 @@ export function ProDashboardPage() {
                             </span>
                           )}
                           <span className="text-xs text-slate-400">•</span>
-                          <span className="text-xs text-slate-500">
-                            {lead.quotes_count || 0} pros responded
+                          <span
+                            className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
+                              (lead.spots_left ?? 5) <= 2
+                                ? 'bg-red-50 text-red-700'
+                                : 'bg-slate-100 text-slate-600'
+                            }`}
+                          >
+                            {lead.spots_left ?? 5} of {lead.max_quotes ?? 5} spots left
                           </span>
                         </div>
 
@@ -616,6 +648,15 @@ export function ProDashboardPage() {
                           >
                             <MessageSquare className="w-3.5 h-3.5" /> Unlocked • Message Client
                           </Link>
+                        ) : lead.priority_locked ? (
+                          <button
+                            type="button"
+                            onClick={() => setTab('billing')}
+                            className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-500 text-slate-950 text-xs font-extrabold cursor-pointer transition-colors"
+                          >
+                            <Zap className="w-3.5 h-3.5" /> Priority Early Access (
+                            {Math.max(1, Math.ceil((lead.early_access_secs_left || 60) / 60))}m)
+                          </button>
                         ) : (
                           <button
                             type="button"
@@ -928,6 +969,47 @@ export function ProDashboardPage() {
       {/* BILLING & CREDITS TAB */}
       {tab === 'billing' && (
         <div className="space-y-8">
+          {/* ContiList Priority ($79/mo) Subscription Card */}
+          <div className="bg-gradient-to-br from-slate-900 via-slate-900 to-blue-950 text-white rounded-3xl p-6 sm:p-8 border border-slate-700 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+            <div className="space-y-2 max-w-2xl">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-300 text-xs font-bold uppercase tracking-wider">
+                <Crown className="w-3.5 h-3.5" /> ContiList Priority Membership
+              </div>
+              <h2 className="font-display text-2xl sm:text-3xl font-extrabold">
+                Win more jobs first — <span className="text-amber-400">$79/month</span>
+              </h2>
+              <p className="text-sm text-slate-300 leading-relaxed">
+                Get <strong>5-minute exclusive early access</strong> to every new local lead before
+                standard pros see it, plus <strong>20 monthly credits ($50 value)</strong> and{' '}
+                <strong>1 Free Featured Deal slot ($12.50 value)</strong> every month.
+              </p>
+            </div>
+            <div className="shrink-0">
+              {pro?.priority_plan ? (
+                <div className="space-y-2 text-center">
+                  <div className="px-5 py-2.5 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-xs font-bold">
+                    ✓ Priority Plan Active
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleTogglePriority(false)}
+                    className="text-xs text-slate-400 hover:text-white underline cursor-pointer"
+                  >
+                    Cancel Membership
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => handleTogglePriority(true)}
+                  className="px-6 py-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-sm shadow-lg cursor-pointer transition-colors"
+                >
+                  Upgrade to Priority ($79/mo)
+                </button>
+              )}
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {packs.map((pack) => (
               <div

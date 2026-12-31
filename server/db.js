@@ -75,6 +75,8 @@ export function initDb() {
       response_time TEXT DEFAULT 'Under 1 hour',
       verified INTEGER DEFAULT 0,
       top_pro INTEGER DEFAULT 0,
+      priority_plan INTEGER DEFAULT 0,
+      priority_since TEXT DEFAULT '',
       credits INTEGER DEFAULT 50,
       hires_count INTEGER DEFAULT 0,
       rating REAL DEFAULT 5.0,
@@ -198,6 +200,15 @@ export function initDb() {
   const setUuid = db.prepare('UPDATE users SET uuid = ? WHERE id = ?');
   for (const row of missingUuids) {
     setUuid.run(crypto.randomUUID(), row.id);
+  }
+
+  // Ensure Priority Plan columns exist on existing DBs
+  const proCols = db.prepare('PRAGMA table_info(pro_profiles)').all().map((c) => c.name);
+  if (!proCols.includes('priority_plan')) {
+    db.exec('ALTER TABLE pro_profiles ADD COLUMN priority_plan INTEGER DEFAULT 0');
+  }
+  if (!proCols.includes('priority_since')) {
+    db.exec("ALTER TABLE pro_profiles ADD COLUMN priority_since TEXT DEFAULT ''");
   }
 }
 

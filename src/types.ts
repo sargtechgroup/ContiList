@@ -40,6 +40,8 @@ export interface ProProfile {
   response_time: string;
   verified: boolean;
   top_pro: boolean;
+  priority_plan?: boolean;
+  priority_since?: string;
   credits: number;
   hires_count: number;
   rating: number;
@@ -156,6 +158,10 @@ export interface ServiceRequest {
   customer_color?: string;
   credit_cost_usd?: number;
   quotes_count?: number;
+  max_quotes?: number;
+  spots_left?: number;
+  priority_locked?: boolean;
+  early_access_secs_left?: number;
   already_quoted?: boolean;
   my_quote_id?: number | null;
 }
