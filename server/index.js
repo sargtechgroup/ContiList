@@ -4,6 +4,7 @@ import bcrypt from 'bcryptjs';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import crypto from 'node:crypto';
 import { db, initDb } from './db.js';
 import { signToken, authMiddleware, optionalAuth } from './auth.js';
 import { searchLocationsNA, reverseGeocodeNA } from './locations.js';
@@ -39,7 +40,11 @@ function maskPhone(phone = '') {
 
 const app = express();
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '8mb' }));
+
+const uploadsDir = path.join(__dirname, 'uploads');
+fs.mkdirSync(uploadsDir, { recursive: true });
+app.use('/uploads', express.static(uploadsDir));
 
 function parseJsonSafe(str, fallback = []) {
   try {
@@ -313,10 +318,83 @@ app.get('/api/pros/:id', (req, res) => {
     `)
     .all(proRow.id);
 
+  const photos = db
+    .prepare('SELECT * FROM pro_photos WHERE pro_id = ? ORDER BY id DESC')
+    .all(proRow.id);
+
   res.json({
     ...hydratePro(proRow),
     reviews,
+    photos,
   });
+});
+
+// --- PRO PHOTO BOOK ---
+app.get('/api/pros/me/photos', authMiddleware, (req, res) => {
+  if (req.user.role !== 'pro') return res.status(403).json({ error: 'Pro account required.' });
+  const pro = db.prepare('SELECT id FROM pro_profiles WHERE user_id = ?').get(req.user.id);
+  if (!pro) return res.status(404).json({ error: 'Pro profile not found.' });
+  const photos = db
+    .prepare('SELECT * FROM pro_photos WHERE pro_id = ? ORDER BY id DESC')
+    .all(pro.id);
+  res.json(photos);
+});
+
+app.post('/api/pros/me/photos', authMiddleware, (req, res) => {
+  if (req.user.role !== 'pro') return res.status(403).json({ error: 'Pro account required.' });
+  const pro = db.prepare('SELECT id FROM pro_profiles WHERE user_id = ?').get(req.user.id);
+  if (!pro) return res.status(404).json({ error: 'Pro profile not found.' });
+
+  const { imageData, imageUrl, title = '', caption = '', category_tag = '' } = req.body || {};
+  let finalUrl = '';
+
+  if (imageData && typeof imageData === 'string') {
+    const match = imageData.match(/^data:image\/(png|jpeg|jpg|webp|gif);base64,(.+)$/i);
+    if (!match) {
+      return res.status(400).json({ error: 'Invalid image format. Please upload PNG, JPG, WEBP, or GIF.' });
+    }
+    const ext = match[1].toLowerCase() === 'jpeg' ? 'jpg' : match[1].toLowerCase();
+    const buffer = Buffer.from(match[2], 'base64');
+    if (buffer.length > 6 * 1024 * 1024) {
+      return res.status(413).json({ error: 'Image is too large. Max size is 6MB.' });
+    }
+    const filename = `pro-${pro.id}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.${ext}`;
+    fs.writeFileSync(path.join(uploadsDir, filename), buffer);
+    finalUrl = `/uploads/${filename}`;
+  } else if (imageUrl && typeof imageUrl === 'string' && /^https?:\/\//i.test(imageUrl.trim())) {
+    finalUrl = imageUrl.trim();
+  } else {
+    return res.status(400).json({ error: 'Please upload an image file or provide a valid https:// image URL.' });
+  }
+
+  const ins = db
+    .prepare(
+      'INSERT INTO pro_photos (pro_id, image_url, title, caption, category_tag) VALUES (?, ?, ?, ?, ?)'
+    )
+    .run(pro.id, finalUrl, String(title).trim(), String(caption).trim(), String(category_tag).trim());
+
+  const created = db.prepare('SELECT * FROM pro_photos WHERE id = ?').get(Number(ins.lastInsertRowid));
+  res.status(201).json(created);
+});
+
+app.delete('/api/pros/me/photos/:photoId', authMiddleware, (req, res) => {
+  if (req.user.role !== 'pro') return res.status(403).json({ error: 'Pro account required.' });
+  const pro = db.prepare('SELECT id FROM pro_profiles WHERE user_id = ?').get(req.user.id);
+  if (!pro) return res.status(404).json({ error: 'Pro profile not found.' });
+
+  const photo = db
+    .prepare('SELECT * FROM pro_photos WHERE id = ? AND pro_id = ?')
+    .get(Number(req.params.photoId), pro.id);
+  if (!photo) return res.status(404).json({ error: 'Photo not found.' });
+
+  db.prepare('DELETE FROM pro_photos WHERE id = ?').run(photo.id);
+  if (photo.image_url && photo.image_url.startsWith('/uploads/')) {
+    const filePath = path.join(uploadsDir, path.basename(photo.image_url));
+    if (fs.existsSync(filePath)) {
+      fs.unlinkSync(filePath);
+    }
+  }
+  res.json({ ok: true });
 });
 
 app.put('/api/pros/me', authMiddleware, (req, res) => {

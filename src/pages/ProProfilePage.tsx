@@ -10,6 +10,10 @@ import {
   Briefcase,
   ArrowLeft,
   ArrowRight,
+  Images,
+  X,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
@@ -20,6 +24,7 @@ export function ProProfilePage() {
   const { user } = useAuth();
   const [pro, setPro] = useState<ProProfile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
 
   // Review form
   const [rating, setRating] = useState(5);
@@ -179,6 +184,61 @@ export function ProProfilePage() {
                     </div>
                   ))}
                 </div>
+              </div>
+            )}
+          </div>
+
+          {/* Photo Book Section */}
+          <div className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8">
+            <div className="flex items-center justify-between mb-5">
+              <div>
+                <h2 className="font-display text-xl font-extrabold text-slate-900 flex items-center gap-2">
+                  <Images className="w-5 h-5 text-blue-600" />
+                  Photo Book ({pro.photos?.length || 0})
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Browse past projects, before & after photos, and featured work.
+                </p>
+              </div>
+            </div>
+
+            {pro.photos && pro.photos.length > 0 ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                {pro.photos.map((photo, idx) => (
+                  <button
+                    key={photo.id}
+                    type="button"
+                    onClick={() => setLightboxIdx(idx)}
+                    className="group relative rounded-2xl overflow-hidden border border-slate-200 bg-slate-100 text-left aspect-[4/3] cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  >
+                    <img
+                      src={photo.image_url}
+                      alt={photo.title || pro.business_name}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      loading="lazy"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-slate-950/15 to-transparent opacity-90 group-hover:opacity-100 transition-opacity" />
+                    {photo.category_tag && (
+                      <span className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-white/90 backdrop-blur text-[10px] font-bold text-slate-800">
+                        {photo.category_tag}
+                      </span>
+                    )}
+                    <div className="absolute bottom-2.5 left-3 right-3 text-white">
+                      <div className="text-xs font-bold line-clamp-1">
+                        {photo.title || 'Project Photo'}
+                      </div>
+                      {photo.caption && (
+                        <div className="text-[11px] text-slate-200 line-clamp-1 mt-0.5">
+                          {photo.caption}
+                        </div>
+                      )}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="rounded-2xl bg-slate-50 border border-dashed border-slate-200 p-8 text-center text-sm text-slate-500">
+                This professional hasn't uploaded photos to their Photo Book yet.
               </div>
             )}
           </div>
@@ -347,6 +407,84 @@ export function ProProfilePage() {
           </div>
         </div>
       </div>
+
+      {/* Photo Book Lightbox */}
+      {lightboxIdx !== null && pro.photos && pro.photos[lightboxIdx] && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setLightboxIdx(null)}
+        >
+          <div
+            className="relative max-w-4xl w-full bg-slate-900 rounded-3xl overflow-hidden border border-slate-700 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setLightboxIdx(null)}
+              className="absolute top-4 right-4 z-10 p-2 rounded-full bg-slate-900/70 hover:bg-slate-800 text-white cursor-pointer"
+              aria-label="Close"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            {pro.photos.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setLightboxIdx(
+                      (lightboxIdx - 1 + pro.photos!.length) % pro.photos!.length
+                    )
+                  }
+                  className="absolute left-3 top-1/2 -translate-y-1/2 z-10 p-2.5 rounded-full bg-slate-900/70 hover:bg-slate-800 text-white cursor-pointer"
+                  aria-label="Previous photo"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLightboxIdx((lightboxIdx + 1) % pro.photos!.length)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 z-10 p-2.5 rounded-full bg-slate-900/70 hover:bg-slate-800 text-white cursor-pointer"
+                  aria-label="Next photo"
+                >
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+              </>
+            )}
+
+            <div className="bg-black flex items-center justify-center max-h-[70vh]">
+              <img
+                src={pro.photos[lightboxIdx].image_url}
+                alt={pro.photos[lightboxIdx].title || pro.business_name}
+                className="max-h-[70vh] w-auto object-contain"
+              />
+            </div>
+
+            <div className="p-5 flex items-start justify-between gap-4 text-white">
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="font-display font-bold text-lg">
+                    {pro.photos[lightboxIdx].title || 'Project Photo'}
+                  </h3>
+                  {pro.photos[lightboxIdx].category_tag && (
+                    <span className="px-2.5 py-0.5 rounded-full bg-blue-600/30 border border-blue-400/30 text-blue-200 text-xs font-semibold">
+                      {pro.photos[lightboxIdx].category_tag}
+                    </span>
+                  )}
+                </div>
+                {pro.photos[lightboxIdx].caption && (
+                  <p className="text-sm text-slate-300 mt-1">
+                    {pro.photos[lightboxIdx].caption}
+                  </p>
+                )}
+              </div>
+              <div className="text-xs text-slate-400 shrink-0 font-semibold">
+                {lightboxIdx + 1} / {pro.photos.length}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

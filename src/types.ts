@@ -34,6 +34,17 @@ export interface ProProfile {
   avatar_color?: string;
   owner_phone?: string;
   reviews?: Review[];
+  photos?: ProPhoto[];
+}
+
+export interface ProPhoto {
+  id: number;
+  pro_id: number;
+  image_url: string;
+  title: string;
+  caption: string;
+  category_tag: string;
+  created_at: string;
 }
 
 export interface ServiceQuestion {

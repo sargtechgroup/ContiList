@@ -124,11 +124,138 @@ export function initDb() {
       description TEXT NOT NULL,
       created_at TEXT DEFAULT (datetime('now'))
     );
+
+    CREATE TABLE IF NOT EXISTS pro_photos (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      pro_id INTEGER NOT NULL REFERENCES pro_profiles(id) ON DELETE CASCADE,
+      image_url TEXT NOT NULL,
+      title TEXT DEFAULT '',
+      caption TEXT DEFAULT '',
+      category_tag TEXT DEFAULT '',
+      created_at TEXT DEFAULT (datetime('now'))
+    );
   `);
 
   const count = db.prepare('SELECT COUNT(*) as c FROM categories').get().c;
   if (count === 0) {
     seedDatabase();
+  }
+
+  const photoCount = db.prepare('SELECT COUNT(*) as c FROM pro_photos').get().c;
+  if (photoCount === 0) {
+    seedProPhotos();
+  }
+}
+
+function seedProPhotos() {
+  const pros = db.prepare('SELECT id, business_name, categories_json FROM pro_profiles ORDER BY id ASC').all();
+  if (pros.length === 0) return;
+
+  const samplesByCategory = {
+    'home-garden': [
+      {
+        url: 'https://images.unsplash.com/photo-1584622650111-993a426fbf0a?auto=format&fit=crop&w=900&q=80',
+        title: 'Sparkling Kitchen & Tile Detail',
+        caption: 'Full move-in deep clean with eco-safe surface polish.',
+        tag: 'Completed Project',
+      },
+      {
+        url: 'https://images.unsplash.com/photo-1556911220-bff31c812dba?auto=format&fit=crop&w=900&q=80',
+        title: 'Modern Living & Dining Refresh',
+        caption: 'Bi-weekly maintenance for a 3-bedroom family home.',
+        tag: 'Before & After',
+      },
+      {
+        url: 'https://images.unsplash.com/photo-1558904541-efa843a96f01?auto=format&fit=crop&w=900&q=80',
+        title: 'Custom Stone Patio & Garden',
+        caption: 'Drought-tolerant landscaping and evening accent lighting.',
+        tag: 'Outdoor',
+      },
+    ],
+    'business-marketing': [
+      {
+        url: 'https://images.unsplash.com/photo-1547658719-da2b51169166?auto=format&fit=crop&w=900&q=80',
+        title: 'High-Converting SaaS & Local Web Redesign',
+        caption: 'Mobile-first responsive design with 2.4x conversion lift.',
+        tag: 'Web Design',
+      },
+      {
+        url: 'https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=900&q=80',
+        title: 'Local SEO & Analytics Growth',
+        caption: 'First-page rankings across 18 local service keywords.',
+        tag: 'SEO Results',
+      },
+    ],
+    'photography-video': [
+      {
+        url: 'https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=900&q=80',
+        title: 'Golden Hour Wedding Portraits',
+        caption: 'Natural light editorial coverage with 7-day gallery delivery.',
+        tag: 'Wedding',
+      },
+      {
+        url: 'https://images.unsplash.com/photo-1511285560929-80b456fea0bc?auto=format&fit=crop&w=900&q=80',
+        title: 'Candid Reception Storytelling',
+        caption: 'Full-day coverage with second shooter and drone shots.',
+        tag: 'Events',
+      },
+    ],
+    'events-entertainment': [
+      {
+        url: 'https://images.unsplash.com/photo-1555244162-803834f70033?auto=format&fit=crop&w=900&q=80',
+        title: 'Seasonal Farm-to-Table Buffet',
+        caption: '120-guest corporate reception with full waitstaff.',
+        tag: 'Catering',
+      },
+      {
+        url: 'https://images.unsplash.com/photo-1530103862676-de8c9debad1d?auto=format&fit=crop&w=900&q=80',
+        title: 'Private Celebration Setup',
+        caption: 'Custom menu, bar service, and seamless cleanup.',
+        tag: 'Private Event',
+      },
+    ],
+    'health-wellness': [
+      {
+        url: 'https://images.unsplash.com/photo-1534438327276-14e5300c3a48?auto=format&fit=crop&w=900&q=80',
+        title: 'Private Strength & Conditioning Studio',
+        caption: '1-on-1 custom programming for strength and mobility.',
+        tag: 'Studio',
+      },
+    ],
+    'legal-financial': [
+      {
+        url: 'https://images.unsplash.com/photo-1554224155-6726b3ff858f?auto=format&fit=crop&w=900&q=80',
+        title: 'Small Business Tax & Advisory',
+        caption: 'Clean monthly books and proactive quarterly tax planning.',
+        tag: 'Advisory',
+      },
+    ],
+    'lessons-training': [
+      {
+        url: 'https://images.unsplash.com/photo-1523240795612-9a054b0db644?auto=format&fit=crop&w=900&q=80',
+        title: '1-on-1 Interactive Coaching',
+        caption: 'Structured lesson plans with weekly parent/student progress notes.',
+        tag: 'Tutoring',
+      },
+    ],
+  };
+
+  const insertPhoto = db.prepare(
+    'INSERT INTO pro_photos (pro_id, image_url, title, caption, category_tag) VALUES (?, ?, ?, ?, ?)'
+  );
+
+  for (const pro of pros) {
+    let cats = [];
+    try {
+      cats = JSON.parse(pro.categories_json || '[]');
+    } catch {
+      cats = [];
+    }
+    const primaryCat = cats[0] || 'home-garden';
+    const photos = samplesByCategory[primaryCat] || samplesByCategory['home-garden'];
+    for (const ph of photos) {
+      insertPhoto.run(pro.id, ph.url, ph.title, ph.caption, ph.tag);
+    }
   }
 }
 
