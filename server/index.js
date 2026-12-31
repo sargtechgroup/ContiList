@@ -1432,11 +1432,11 @@ app.delete('/api/admin/requests/:id', adminMiddleware, (req, res) => {
 });
 
 // --- LOCAL DEALS & COUPONS (GROUPON-STYLE) ---
-app.get('/api/deals', (req, res) => {
+app.get('/api/deals', optionalAuth, (req, res) => {
   const { category = '', q = '' } = req.query;
   const rows = db
     .prepare(`
-      SELECT d.*, p.rating as pro_rating, p.reviews_count as pro_reviews_count, p.verified as pro_verified
+      SELECT d.*, p.business_name, p.rating as pro_rating, p.reviews_count as pro_reviews_count, p.verified as pro_verified
       FROM deals d
       JOIN pro_profiles p ON p.id = d.pro_id
       WHERE d.active = 1
@@ -1444,12 +1444,28 @@ app.get('/api/deals', (req, res) => {
     `)
     .all();
 
-  let list = rows.map((d) => ({
-    ...d,
-    location: maskLocationToCity(d.location),
-    featured: Boolean(d.featured),
-    pro_verified: Boolean(d.pro_verified),
-  }));
+  // Map deals already claimed by this signed-in customer so company name & voucher stay visible
+  const claimedMap = new Map();
+  if (req.user) {
+    const claims = db
+      .prepare('SELECT deal_id, voucher_code FROM deal_claims WHERE customer_id = ? OR customer_email = ?')
+      .all(req.user.id, req.user.email);
+    for (const c of claims) {
+      claimedMap.set(c.deal_id, c.voucher_code);
+    }
+  }
+
+  let list = rows.map((d) => {
+    const voucher = claimedMap.get(d.id) || '';
+    return {
+      ...d,
+      business_name: voucher ? d.business_name : undefined,
+      my_voucher_code: voucher || undefined,
+      location: maskLocationToCity(d.location),
+      featured: Boolean(d.featured),
+      pro_verified: Boolean(d.pro_verified),
+    };
+  });
 
   if (category && category !== 'all') {
     list = list.filter((d) => d.category_slug === category);
@@ -1572,7 +1588,7 @@ app.post('/api/deals/:id/claim', optionalAuth, (req, res) => {
   const dealId = Number(req.params.id);
   const deal = db
     .prepare(`
-      SELECT d.*, p.business_name, p.location as pro_location, u.phone as pro_phone, u.email as pro_email
+      SELECT d.*, p.business_name, p.website as pro_website, p.location as pro_location, u.phone as pro_phone, u.email as pro_email
       FROM deals d
       JOIN pro_profiles p ON p.id = d.pro_id
       JOIN users u ON u.id = p.user_id
@@ -1601,6 +1617,7 @@ app.post('/api/deals/:id/claim', optionalAuth, (req, res) => {
     pro_id: deal.pro_id,
     pro_phone: deal.pro_phone || 'Contact via ContiList',
     pro_email: deal.pro_email,
+    pro_website: deal.pro_website || '',
     deal_title: deal.title,
     deal_price: deal.deal_price,
   });

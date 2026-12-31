@@ -22,13 +22,30 @@ interface ClaimResult {
   pro_id: number;
   pro_phone: string;
   pro_email: string;
+  pro_website?: string;
   deal_title: string;
   deal_price: number;
 }
 
+interface DealWithClaim extends DealItem {
+  business_name?: string;
+  my_voucher_code?: string;
+}
+
+const CLAIMED_STORAGE_KEY = 'contilist_claimed_deals';
+
+function loadLocalClaims(): Record<number, ClaimResult> {
+  try {
+    return JSON.parse(localStorage.getItem(CLAIMED_STORAGE_KEY) || '{}');
+  } catch {
+    return {};
+  }
+}
+
 export function DealsPage() {
   const { user } = useAuth();
-  const [deals, setDeals] = useState<DealItem[]>([]);
+  const [deals, setDeals] = useState<DealWithClaim[]>([]);
+  const [localClaims, setLocalClaims] = useState<Record<number, ClaimResult>>(loadLocalClaims);
   const [category, setCategory] = useState('all');
   const [searchQ, setSearchQ] = useState('');
   const [loading, setLoading] = useState(true);
@@ -44,7 +61,7 @@ export function DealsPage() {
     const params = new URLSearchParams();
     if (category !== 'all') params.set('category', category);
     if (searchQ.trim()) params.set('q', searchQ.trim());
-    api<DealItem[]>(`/api/deals?${params.toString()}`)
+    api<DealWithClaim[]>(`/api/deals?${params.toString()}`)
       .then(setDeals)
       .catch(() => setDeals([]))
       .finally(() => setLoading(false));
@@ -69,6 +86,11 @@ export function DealsPage() {
         body: JSON.stringify({ email: claimEmail }),
       });
       setClaimedVoucher(res);
+      setLocalClaims((prev) => {
+        const next = { ...prev, [claimingDeal.id]: res };
+        localStorage.setItem(CLAIMED_STORAGE_KEY, JSON.stringify(next));
+        return next;
+      });
       loadDeals();
     } catch (err) {
       setClaimError(err instanceof Error ? err.message : 'Could not claim voucher.');
@@ -142,87 +164,121 @@ export function DealsPage() {
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {deals.map((deal) => (
-            <div
-              key={deal.id}
-              className="bg-white rounded-2xl border border-slate-200 overflow-hidden hover:shadow-lg hover:border-emerald-300 transition-all flex flex-col justify-between"
-            >
-              <div>
-                <div className="relative h-44 bg-slate-100 overflow-hidden">
-                  <img
-                    src={
-                      deal.image_url ||
-                      'https://images.unsplash.com/photo-1581578731548-c64695cc6952?auto=format&fit=crop&w=800&q=80'
-                    }
-                    alt={deal.title}
-                    className="w-full h-full object-cover"
-                    loading="lazy"
-                  />
-                  <span className="absolute top-3 left-3 px-3 py-1 rounded-full bg-emerald-600 text-white text-xs font-extrabold shadow-sm">
-                    {deal.discount_badge}
-                  </span>
-                  {deal.featured && (
-                    <span className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-amber-400 text-slate-900 text-[10px] font-extrabold uppercase">
-                      Featured Deal
+          {deals.map((deal) => {
+            const savedClaim = localClaims[deal.id];
+            const unlockedBizName = deal.business_name || savedClaim?.business_name;
+            const unlockedVoucher = deal.my_voucher_code || savedClaim?.voucher_code;
+
+            return (
+              <div
+                key={deal.id}
+                className="bg-white rounded-2xl border border-slate-200 overflow-hidden hover:shadow-lg hover:border-emerald-300 transition-all flex flex-col justify-between"
+              >
+                <div>
+                  <div className="relative h-44 bg-slate-100 overflow-hidden">
+                    <img
+                      src={
+                        deal.image_url ||
+                        'https://images.unsplash.com/photo-1581578731548-c64695cc6952?auto=format&fit=crop&w=800&q=80'
+                      }
+                      alt={deal.title}
+                      className="w-full h-full object-cover"
+                      loading="lazy"
+                    />
+                    <span className="absolute top-3 left-3 px-3 py-1 rounded-full bg-emerald-600 text-white text-xs font-extrabold shadow-sm">
+                      {deal.discount_badge}
                     </span>
+                    {deal.featured && (
+                      <span className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-amber-400 text-slate-900 text-[10px] font-extrabold uppercase">
+                        Featured Deal
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="p-5">
+                    <div className="flex items-center justify-between text-xs text-slate-500 mb-1.5">
+                      {unlockedBizName ? (
+                        <Link
+                          to={`/pros/${deal.pro_id}`}
+                          className="inline-flex items-center gap-1 font-bold text-blue-700 hover:underline truncate"
+                        >
+                          <ShieldCheck className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                          {unlockedBizName}
+                        </Link>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 font-semibold text-slate-700">
+                          <ShieldCheck className="w-3.5 h-3.5 text-blue-600" />
+                          Verified Local Pro
+                        </span>
+                      )}
+                      <span className="inline-flex items-center gap-1 shrink-0">
+                        <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
+                        <strong className="text-slate-800">
+                          {Number(deal.pro_rating || 4.9).toFixed(1)}
+                        </strong>
+                      </span>
+                    </div>
+
+                    <h2 className="font-display font-bold text-lg text-slate-900 leading-snug mb-2">
+                      {deal.title}
+                    </h2>
+                    <p className="text-xs text-slate-600 leading-relaxed line-clamp-3 mb-4">
+                      {deal.description}
+                    </p>
+
+                    {unlockedVoucher && (
+                      <div className="mb-3 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-xs flex items-center justify-between gap-2">
+                        <span className="text-emerald-800 font-semibold">Your Voucher:</span>
+                        <span className="font-mono font-extrabold text-emerald-700">
+                          {unlockedVoucher}
+                        </span>
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
+                      <span className="inline-flex items-center gap-1">
+                        <MapPin className="w-3.5 h-3.5" /> {deal.location}
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <Users className="w-3.5 h-3.5" /> {deal.claims_count} claimed
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="px-5 py-4 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-3">
+                  <div>
+                    <span className="text-xs text-slate-400 line-through mr-2">
+                      ${Number(deal.original_price).toFixed(0)}
+                    </span>
+                    <span className="font-display text-2xl font-extrabold text-emerald-700">
+                      ${Number(deal.deal_price).toFixed(0)}
+                    </span>
+                  </div>
+                  {unlockedVoucher ? (
+                    <Link
+                      to={`/pros/${deal.pro_id}`}
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors"
+                    >
+                      View {unlockedBizName || 'Company'}
+                    </Link>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setClaimingDeal(deal);
+                        setClaimedVoucher(null);
+                        setClaimError('');
+                      }}
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer transition-colors"
+                    >
+                      <Ticket className="w-4 h-4" /> Claim Voucher
+                    </button>
                   )}
                 </div>
-
-                <div className="p-5">
-                  <div className="flex items-center justify-between text-xs text-slate-500 mb-1.5">
-                    <span className="inline-flex items-center gap-1 font-semibold text-slate-700">
-                      <ShieldCheck className="w-3.5 h-3.5 text-blue-600" />
-                      Verified Local Pro
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
-                      <strong className="text-slate-800">
-                        {Number(deal.pro_rating || 4.9).toFixed(1)}
-                      </strong>
-                    </span>
-                  </div>
-
-                  <h2 className="font-display font-bold text-lg text-slate-900 leading-snug mb-2">
-                    {deal.title}
-                  </h2>
-                  <p className="text-xs text-slate-600 leading-relaxed line-clamp-3 mb-4">
-                    {deal.description}
-                  </p>
-
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
-                    <span className="inline-flex items-center gap-1">
-                      <MapPin className="w-3.5 h-3.5" /> {deal.location}
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <Users className="w-3.5 h-3.5" /> {deal.claims_count} claimed
-                    </span>
-                  </div>
-                </div>
               </div>
-
-              <div className="px-5 py-4 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-3">
-                <div>
-                  <span className="text-xs text-slate-400 line-through mr-2">
-                    ${Number(deal.original_price).toFixed(0)}
-                  </span>
-                  <span className="font-display text-2xl font-extrabold text-emerald-700">
-                    ${Number(deal.deal_price).toFixed(0)}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setClaimingDeal(deal);
-                    setClaimedVoucher(null);
-                    setClaimError('');
-                  }}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer transition-colors"
-                >
-                  <Ticket className="w-4 h-4" /> Claim Voucher
-                </button>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -262,8 +318,8 @@ export function DealsPage() {
                   </div>
                 </div>
                 <div className="text-left p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs space-y-1.5">
-                  <div>
-                    <strong>Redeem With:</strong> {claimedVoucher.business_name}
+                  <div className="text-sm font-display font-extrabold text-slate-900">
+                    Company: {claimedVoucher.business_name}
                   </div>
                   <div>
                     <strong>Phone:</strong> {claimedVoucher.pro_phone}
@@ -271,6 +327,23 @@ export function DealsPage() {
                   <div>
                     <strong>Email:</strong> {claimedVoucher.pro_email}
                   </div>
+                  {claimedVoucher.pro_website && (
+                    <div>
+                      <strong>Website:</strong>{' '}
+                      <a
+                        href={
+                          claimedVoucher.pro_website.startsWith('http')
+                            ? claimedVoucher.pro_website
+                            : `https://${claimedVoucher.pro_website}`
+                        }
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-blue-600 underline"
+                      >
+                        {claimedVoucher.pro_website}
+                      </a>
+                    </div>
+                  )}
                 </div>
                 <div className="flex gap-2">
                   <Link

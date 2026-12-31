@@ -105,10 +105,10 @@ export function ProProfilePage() {
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       <Link
-        to="/pros"
+        to="/deals"
         className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 hover:text-slate-900 mb-6"
       >
-        <ArrowLeft className="w-4 h-4" /> Back to Directory
+        <ArrowLeft className="w-4 h-4" /> Back to Local Deals
       </Link>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
