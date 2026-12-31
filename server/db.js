@@ -335,6 +335,57 @@ export function initDb() {
       completed INTEGER DEFAULT 0,
       UNIQUE(request_id, customer_id)
     );
+
+    CREATE TABLE IF NOT EXISTS push_device_tokens (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      platform TEXT NOT NULL DEFAULT 'android' CHECK(platform IN ('android', 'ios', 'web')),
+      device_token TEXT NOT NULL UNIQUE,
+      created_at TEXT DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS push_notifications_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      title TEXT NOT NULL,
+      body TEXT NOT NULL,
+      data_json TEXT DEFAULT '{}',
+      status TEXT NOT NULL DEFAULT 'queued',
+      created_at TEXT DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS managed_properties (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      owner_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      property_name TEXT NOT NULL,
+      address TEXT NOT NULL,
+      units_count INTEGER NOT NULL DEFAULT 1,
+      property_type TEXT DEFAULT 'Apartment Building',
+      created_at TEXT DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS fleet_batches (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      owner_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      fleet_name TEXT NOT NULL,
+      vehicle_count INTEGER NOT NULL DEFAULT 5,
+      service_slug TEXT NOT NULL,
+      service_name TEXT NOT NULL,
+      location TEXT NOT NULL,
+      notes TEXT DEFAULT '',
+      request_id INTEGER REFERENCES requests(id) ON DELETE SET NULL,
+      created_at TEXT DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS city_partners (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+      partner_code TEXT NOT NULL UNIQUE,
+      city TEXT NOT NULL,
+      commission_rate REAL NOT NULL DEFAULT 0.25,
+      status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active', 'paused')),
+      created_at TEXT DEFAULT (datetime('now'))
+    );
   `);
 
   // Ensure all real trade services & auto services exist
@@ -361,6 +412,9 @@ export function initDb() {
   }
   if (!proCols.includes('suspension_reason')) {
     db.exec("ALTER TABLE pro_profiles ADD COLUMN suspension_reason TEXT DEFAULT ''");
+  }
+  if (!proCols.includes('partner_code')) {
+    db.exec("ALTER TABLE pro_profiles ADD COLUMN partner_code TEXT DEFAULT ''");
   }
   if (!proCols.includes('referred_by_uuid')) {
     db.exec("ALTER TABLE pro_profiles ADD COLUMN referred_by_uuid TEXT DEFAULT ''");

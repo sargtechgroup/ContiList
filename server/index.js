@@ -372,8 +372,8 @@ app.post('/api/auth/register', (req, res) => {
         categories_json, services_json, starting_price, years_experience, crew_size,
         emergency_service, free_estimates, license_number, insurance_provider,
         insurance_policy, business_registration, vetting_doc_url, verification_status,
-        referred_by_uuid, response_time, verified, top_pro, credits, highlights_json
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, 0, 0, 50, ?)
+        referred_by_uuid, partner_code, response_time, verified, top_pro, credits, highlights_json
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, 0, 0, 50, ?)
     `).run(
       userId,
       bizName,
@@ -395,6 +395,7 @@ app.post('/api/auth/register', (req, res) => {
       String(business_registration || '').trim(),
       savedDocUrl,
       String(referred_by_uuid || '').trim().slice(0, 64),
+      String(req.body?.partner_code || '').trim().toUpperCase().slice(0, 32),
       'Under 1 hour',
       JSON.stringify(highlights)
     );
@@ -2644,6 +2645,26 @@ app.post('/api/requests', optionalAuth, (req, res) => {
       business_name: `Verified ${service_name} Pro #${idx + 1}`,
     }));
 
+  // Queue instant Mobile Push Notifications (Android FCM / iOS APNs) for matched pros
+  const matchedProUsers = db
+    .prepare(`
+      SELECT user_id FROM pro_profiles
+      WHERE suspended = 0 AND (categories_json LIKE ? OR services_json LIKE ?)
+      LIMIT 25
+    `)
+    .all(`%"${resolvedCategory}"%`, `%"${resolvedSlug}"%`);
+  const insertPush = db.prepare(
+    "INSERT INTO push_notifications_log (user_id, title, body, data_json, status) VALUES (?, ?, ?, ?, 'queued')"
+  );
+  for (const mp of matchedProUsers) {
+    insertPush.run(
+      mp.user_id,
+      `${urgentFlag ? 'URGENT ' : ''}New ${service_name} Lead in ${maskLocationToCity(location)}`,
+      `${title.trim()} • ${creditCost} credits • 5 spots left — Tap to unlock!`,
+      JSON.stringify({ requestId: createdId, route: '/pro' })
+    );
+  }
+
   res.status(201).json({
     request: { ...created, answers: parseJsonSafe(created.answers_json, {}), photos: createdPhotos },
     matchedPros,
@@ -3130,6 +3151,250 @@ app.post('/api/conversations/:quoteId/messages', authMiddleware, (req, res) => {
     .get(Number(resInsert.lastInsertRowid));
 
   res.status(201).json(created);
+});
+
+// --- MOBILE PUSH NOTIFICATIONS (ANDROID FCM + iOS APNs) ---
+app.post('/api/push/register', authMiddleware, (req, res) => {
+  const { platform = 'android', device_token } = req.body || {};
+  const token = clampText(device_token, 400);
+  if (!token) return res.status(400).json({ error: 'Device push token is required.' });
+  const safePlatform = ['android', 'ios', 'web'].includes(platform) ? platform : 'android';
+  db.prepare(
+    'INSERT OR REPLACE INTO push_device_tokens (user_id, platform, device_token) VALUES (?, ?, ?)'
+  ).run(req.user.id, safePlatform, token);
+  res.json({ ok: true, platform: safePlatform });
+});
+
+app.get('/api/push/mine', authMiddleware, (req, res) => {
+  const devices = db
+    .prepare('SELECT id, platform, created_at FROM push_device_tokens WHERE user_id = ? ORDER BY id DESC')
+    .all(req.user.id);
+  const notifications = db
+    .prepare('SELECT * FROM push_notifications_log WHERE user_id = ? ORDER BY id DESC LIMIT 20')
+    .all(req.user.id);
+  res.json({ devices, notifications });
+});
+
+// --- PHASE 3: PROPERTY MANAGER MULTI-UNIT PORTAL ---
+app.get('/api/property-portal/properties', authMiddleware, (req, res) => {
+  const properties = db
+    .prepare('SELECT * FROM managed_properties WHERE owner_user_id = ? ORDER BY id DESC')
+    .all(req.user.id);
+  const requests = db
+    .prepare(`
+      SELECT r.id, r.title, r.service_name, r.location, r.status, r.is_urgent, r.created_at,
+             (SELECT COUNT(*) FROM quotes q WHERE q.request_id = r.id) as quotes_count
+      FROM requests r
+      WHERE r.customer_id = ?
+      ORDER BY r.id DESC LIMIT 30
+    `)
+    .all(req.user.id);
+  res.json({ properties, requests });
+});
+
+app.post('/api/property-portal/properties', authMiddleware, (req, res) => {
+  const { property_name, address, units_count = 1, property_type = 'Apartment Building' } = req.body || {};
+  const cleanName = clampText(property_name, 120);
+  const cleanAddr = clampText(address, 200);
+  if (!cleanName || !cleanAddr) {
+    return res.status(400).json({ error: 'Property name and address are required.' });
+  }
+  const ins = db
+    .prepare(
+      'INSERT INTO managed_properties (owner_user_id, property_name, address, units_count, property_type) VALUES (?, ?, ?, ?, ?)'
+    )
+    .run(req.user.id, cleanName, cleanAddr, Math.max(1, Number(units_count) || 1), clampText(property_type, 60));
+  const created = db.prepare('SELECT * FROM managed_properties WHERE id = ?').get(Number(ins.lastInsertRowid));
+  res.status(201).json(created);
+});
+
+app.delete('/api/property-portal/properties/:id', authMiddleware, (req, res) => {
+  db.prepare('DELETE FROM managed_properties WHERE id = ? AND owner_user_id = ?').run(
+    Number(req.params.id),
+    req.user.id
+  );
+  res.json({ ok: true });
+});
+
+app.post('/api/property-portal/dispatch', authMiddleware, (req, res) => {
+  const { property_id, unit_label = '', service_slug, title, description = '', is_urgent = false } = req.body || {};
+  const prop = db
+    .prepare('SELECT * FROM managed_properties WHERE id = ? AND owner_user_id = ?')
+    .get(Number(property_id), req.user.id);
+  if (!prop) return res.status(404).json({ error: 'Property not found.' });
+  const svc = db
+    .prepare('SELECT s.*, c.slug as cat_slug FROM services s JOIN categories c ON c.id = s.category_id WHERE s.slug = ?')
+    .get(String(service_slug || 'plumbing'));
+  if (!svc) return res.status(404).json({ error: 'Service not found.' });
+
+  const cleanTitle = clampText(title, 140) || `${svc.name} — ${prop.property_name}${unit_label ? ` (Unit ${unit_label})` : ''}`;
+  const cleanDesc = clampText(description, 600);
+  const leak = detectContactLeak(`${cleanTitle} ${cleanDesc}`);
+  if (leak) return res.status(400).json({ error: `Work order cannot contain a ${leak}.` });
+
+  const creditCost = is_urgent ? svc.credit_cost * 2 : svc.credit_cost;
+  const answers = {
+    property: prop.property_name,
+    propertyType: prop.property_type,
+    unitsInBuilding: String(prop.units_count),
+    ...(unit_label ? { unitNumber: clampText(unit_label, 30) } : {}),
+  };
+
+  const ins = db
+    .prepare(`
+      INSERT INTO requests (
+        customer_id, service_slug, service_name, category_slug, title, description, company_name,
+        location, budget, timeline, answers_json, credit_cost, is_urgent, status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open')
+    `)
+    .run(
+      req.user.id,
+      svc.slug,
+      svc.name,
+      svc.cat_slug,
+      cleanTitle,
+      cleanDesc || `Multi-unit property maintenance work order for ${prop.property_name}.`,
+      prop.property_name,
+      prop.address,
+      'Property Management Contract / Quote',
+      is_urgent ? 'Urgent — Need a pro TODAY' : 'Within 48 hours',
+      JSON.stringify(answers),
+      creditCost,
+      is_urgent ? 1 : 0
+    );
+
+  res.status(201).json({ ok: true, requestId: Number(ins.lastInsertRowid) });
+});
+
+// --- PHASE 3: AUTO FLEET & DEALERSHIP BULK REQUESTS ---
+app.get('/api/fleet-portal/batches', authMiddleware, (req, res) => {
+  const rows = db
+    .prepare(`
+      SELECT b.*, r.status as request_status,
+             (SELECT COUNT(*) FROM quotes q WHERE q.request_id = b.request_id) as quotes_count
+      FROM fleet_batches b
+      LEFT JOIN requests r ON r.id = b.request_id
+      WHERE b.owner_user_id = ?
+      ORDER BY b.id DESC
+    `)
+    .all(req.user.id);
+  res.json(rows);
+});
+
+app.post('/api/fleet-portal/dispatch', authMiddleware, (req, res) => {
+  const { fleet_name, vehicle_count = 5, service_slug = 'auto-detailing', location, notes = '' } = req.body || {};
+  const cleanFleet = clampText(fleet_name, 120);
+  const cleanLoc = clampText(location, 160);
+  const count = Math.min(Math.max(Number(vehicle_count) || 5, 2), 500);
+  if (!cleanFleet || !cleanLoc) {
+    return res.status(400).json({ error: 'Fleet / Dealership name and location are required.' });
+  }
+  const cleanNotes = clampText(notes, 600);
+  const leak = detectContactLeak(`${cleanFleet} ${cleanNotes}`);
+  if (leak) return res.status(400).json({ error: `Fleet request cannot contain a ${leak}.` });
+
+  const svc = db
+    .prepare('SELECT s.*, c.slug as cat_slug FROM services s JOIN categories c ON c.id = s.category_id WHERE s.slug = ?')
+    .get(String(service_slug));
+  if (!svc) return res.status(404).json({ error: 'Auto service not found.' });
+
+  const title = `Commercial Fleet Batch (${count} Vehicles): ${svc.name}`;
+  const creditCost = Math.min(svc.credit_cost * 2, 20);
+  const answers = {
+    fleetType: 'Commercial Fleet / Dealership',
+    vehicleCount: `${count} vehicles`,
+    billing: 'Recurring / Commercial Account',
+  };
+
+  const rIns = db
+    .prepare(`
+      INSERT INTO requests (
+        customer_id, service_slug, service_name, category_slug, title, description, company_name,
+        location, budget, timeline, answers_json, credit_cost, is_urgent, status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'open')
+    `)
+    .run(
+      req.user.id,
+      svc.slug,
+      svc.name,
+      svc.cat_slug,
+      title,
+      cleanNotes || `Bulk ${svc.name} request for ${count} fleet/dealership vehicles.`,
+      cleanFleet,
+      cleanLoc,
+      'Commercial Bulk Quote',
+      'This week',
+      JSON.stringify(answers),
+      creditCost
+    );
+
+  const reqId = Number(rIns.lastInsertRowid);
+  const bIns = db
+    .prepare(
+      'INSERT INTO fleet_batches (owner_user_id, fleet_name, vehicle_count, service_slug, service_name, location, notes, request_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+    )
+    .run(req.user.id, cleanFleet, count, svc.slug, svc.name, cleanLoc, cleanNotes, reqId);
+
+  res.status(201).json({ ok: true, batchId: Number(bIns.lastInsertRowid), requestId: reqId });
+});
+
+// --- PHASE 3: CITY PARTNER / FRANCHISE DASHBOARD (25% REV-SHARE) ---
+app.get('/api/city-partner/me', authMiddleware, (req, res) => {
+  const partner = db.prepare('SELECT * FROM city_partners WHERE user_id = ?').get(req.user.id);
+  if (!partner) return res.json({ enrolled: false });
+
+  const pros = db
+    .prepare(`
+      SELECT p.id, p.business_name, p.location, p.verification_status, p.credits, p.membership_tier, p.created_at,
+             COALESCE((SELECT SUM(amount_usd) FROM credit_transactions ct WHERE ct.pro_id = p.id AND ct.amount_usd > 0), 0) as total_spend_usd
+      FROM pro_profiles p
+      WHERE p.partner_code = ?
+      ORDER BY p.id DESC
+    `)
+    .all(partner.partner_code);
+
+  const totalProSpendUsd = pros.reduce((acc, p) => acc + Number(p.total_spend_usd || 0), 0);
+  const commissionEarnedUsd = Number((totalProSpendUsd * Number(partner.commission_rate || 0.25)).toFixed(2));
+
+  res.json({
+    enrolled: true,
+    partner,
+    pros,
+    stats: {
+      totalProsOnboarded: pros.length,
+      verifiedPros: pros.filter((p) => p.verification_status === 'approved').length,
+      totalProSpendUsd: Number(totalProSpendUsd.toFixed(2)),
+      commissionRatePct: Math.round(Number(partner.commission_rate || 0.25) * 100),
+      commissionEarnedUsd,
+    },
+  });
+});
+
+app.post('/api/city-partner/enroll', authMiddleware, (req, res) => {
+  const city = clampText(req.body?.city, 120);
+  if (!city) return res.status(400).json({ error: 'Target metro city is required.' });
+  const existing = db.prepare('SELECT * FROM city_partners WHERE user_id = ?').get(req.user.id);
+  if (existing) return res.json({ ok: true, partner: existing });
+
+  const partnerCode = `CP-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+  db.prepare(
+    "INSERT INTO city_partners (user_id, partner_code, city, commission_rate, status) VALUES (?, ?, ?, 0.25, 'active')"
+  ).run(req.user.id, partnerCode, city);
+  const created = db.prepare('SELECT * FROM city_partners WHERE user_id = ?').get(req.user.id);
+  res.status(201).json({ ok: true, partner: created });
+});
+
+app.get('/api/admin/city-partners', adminMiddleware, (_req, res) => {
+  const rows = db
+    .prepare(`
+      SELECT cp.*, u.name as partner_name, u.email as partner_email,
+             (SELECT COUNT(*) FROM pro_profiles p WHERE p.partner_code = cp.partner_code) as pros_count
+      FROM city_partners cp
+      JOIN users u ON u.id = cp.user_id
+      ORDER BY cp.id DESC
+    `)
+    .all();
+  res.json(rows);
 });
 
 // --- DYNAMIC SEO XML SITEMAP (ALL SERVICES x 100 CANADA & USA CITIES) & ROBOTS.TXT ---

@@ -17,8 +17,9 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
   const [searchParams] = useSearchParams();
   const { login, register } = useAuth();
 
-  const initialRole = searchParams.get('role') === 'pro' || searchParams.get('ref') ? 'pro' : 'customer';
+  const initialRole = searchParams.get('role') === 'pro' || searchParams.get('ref') || searchParams.get('partner') ? 'pro' : 'customer';
   const referralUuid = searchParams.get('ref') || '';
+  const partnerCode = searchParams.get('partner') || '';
   const [role, setRole] = useState<'customer' | 'pro'>(initialRole);
   const [proStep, setProStep] = useState<1 | 2>(1);
 
@@ -194,6 +195,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
           business_registration: businessReg,
           vettingDocData,
           referred_by_uuid: referralUuid,
+          partner_code: partnerCode,
         });
         navigate(u.role === 'pro' ? '/pro' : '/dashboard');
       }

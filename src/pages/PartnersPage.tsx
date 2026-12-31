@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Building2, Car, Home, Globe2, CheckCircle2, ArrowRight } from 'lucide-react';
 import { api } from '../lib/api';
 import { LocationAutocomplete } from '../components/LocationAutocomplete';
@@ -8,6 +9,8 @@ const PROGRAMS = [
     id: 'property-manager',
     title: 'Property Managers & Landlords',
     badge: '100% Free to Post',
+    portalUrl: '/property-portal',
+    portalLabel: 'Open Multi-Unit Portal',
     icon: Building2,
     desc: 'Post recurring plumbing, HVAC, carpet cleaning, locksmith, and handyman jobs across all your rental units or condo buildings in seconds.',
   },
@@ -15,6 +18,8 @@ const PROGRAMS = [
     id: 'auto-fleet',
     title: 'Auto Fleets & Dealerships',
     badge: 'Fleet Maintenance',
+    portalUrl: '/fleet-portal',
+    portalLabel: 'Open Fleet Bulk Portal',
     icon: Car,
     desc: 'Get fast competitive quotes on mobile auto detailing, oil changes, brakes, tires, and windshield repair for used-car lots and commercial fleets.',
   },
@@ -22,6 +27,8 @@ const PROGRAMS = [
     id: 'real-estate',
     title: 'Real Estate Agents (Move-In / Move-Out)',
     badge: 'Co-Branded Link',
+    portalUrl: '/request',
+    portalLabel: 'Post Client Request',
     icon: Home,
     desc: 'Give your homebuyers & sellers a trusted link for pre-closing painting, carpet cleaning, moving, and inspection repairs.',
   },
@@ -29,6 +36,8 @@ const PROGRAMS = [
     id: 'city-partner',
     title: 'City Partners / Franchise Licensing',
     badge: '25% Revenue Share',
+    portalUrl: '/city-partner',
+    portalLabel: 'Open 25% Partner Dashboard',
     icon: Globe2,
     desc: 'Launch and onboard local trade & auto pros in your Canadian or US metro while ContiList runs the platform, mobile apps, and billing.',
   },
@@ -118,6 +127,13 @@ export function PartnersPage() {
                 </h2>
                 <p className="text-xs text-slate-600 leading-relaxed">{p.desc}</p>
               </div>
+              <Link
+                to={p.portalUrl}
+                onClick={(e) => e.stopPropagation()}
+                className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-blue-600 hover:text-blue-700"
+              >
+                {p.portalLabel} <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
             </button>
           );
         })}

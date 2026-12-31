@@ -16,6 +16,9 @@ import { DealsPage } from './pages/DealsPage';
 import { CityServiceLandingPage } from './pages/CityServiceLandingPage';
 import { CostCalculatorPage } from './pages/CostCalculatorPage';
 import { PartnersPage } from './pages/PartnersPage';
+import { PropertyPortalPage } from './pages/PropertyPortalPage';
+import { FleetPortalPage } from './pages/FleetPortalPage';
+import { CityPartnerDashboardPage } from './pages/CityPartnerDashboardPage';
 
 export function App() {
   return (
@@ -43,6 +46,9 @@ export function App() {
               <Route path="/deals" element={<DealsPage />} />
               <Route path="/calculator" element={<CostCalculatorPage />} />
               <Route path="/partners" element={<PartnersPage />} />
+              <Route path="/property-portal" element={<PropertyPortalPage />} />
+              <Route path="/fleet-portal" element={<FleetPortalPage />} />
+              <Route path="/city-partner" element={<CityPartnerDashboardPage />} />
               <Route path="/services/:serviceSlug" element={<CityServiceLandingPage />} />
               <Route path="/services/:serviceSlug/:citySlug" element={<CityServiceLandingPage />} />
               <Route path="/admin" element={<AdminVettingPage />} />
