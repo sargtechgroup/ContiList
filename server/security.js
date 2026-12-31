@@ -1,4 +1,5 @@
-// Security middleware: HTTP headers, sliding-window rate limiting, magic-byte image validation, URL & length sanitization
+// Security middleware & helpers: HTTP headers, IP rate limiting, per-email lockout,
+// anti-contact-leak filter, binary magic-byte image validation, URL & password checks
 
 export function securityHeaders(req, res, next) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -29,7 +30,6 @@ export function securityHeaders(req, res, next) {
 export function createRateLimiter({ windowMs, max, message }) {
   const hits = new Map();
 
-  // Periodic cleanup to prevent memory growth
   const cleanup = setInterval(() => {
     const now = Date.now();
     for (const [key, timestamps] of hits.entries()) {
@@ -57,32 +57,70 @@ export function createRateLimiter({ windowMs, max, message }) {
   };
 }
 
+// Per-Email Brute-Force Lockout (5 failed attempts -> 15 min lock)
+const emailFailures = new Map(); // email -> { count, lockedUntil }
+const MAX_EMAIL_FAILURES = 5;
+const EMAIL_LOCK_MS = 15 * 60 * 1000;
+
+export function checkEmailLockout(email = '') {
+  const key = String(email).trim().toLowerCase();
+  const entry = emailFailures.get(key);
+  if (!entry) return { locked: false, minutesLeft: 0 };
+  if (entry.lockedUntil && Date.now() < entry.lockedUntil) {
+    return {
+      locked: true,
+      minutesLeft: Math.max(1, Math.ceil((entry.lockedUntil - Date.now()) / 60000)),
+    };
+  }
+  if (entry.lockedUntil && Date.now() >= entry.lockedUntil) {
+    emailFailures.delete(key);
+  }
+  return { locked: false, minutesLeft: 0 };
+}
+
+export function recordFailedEmailLogin(email = '') {
+  const key = String(email).trim().toLowerCase();
+  const entry = emailFailures.get(key) || { count: 0, lockedUntil: 0 };
+  entry.count += 1;
+  if (entry.count >= MAX_EMAIL_FAILURES) {
+    entry.lockedUntil = Date.now() + EMAIL_LOCK_MS;
+  }
+  emailFailures.set(key, entry);
+  return {
+    attemptsRemaining: Math.max(0, MAX_EMAIL_FAILURES - entry.count),
+    locked: entry.count >= MAX_EMAIL_FAILURES,
+  };
+}
+
+export function clearFailedEmailLogin(email = '') {
+  emailFailures.delete(String(email).trim().toLowerCase());
+}
+
+// Anti-Contact-Leak Text Filter (blocks phone numbers, emails, and URLs in public fields)
+const EMAIL_RE = /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i;
+const URL_RE = /(https?:\/\/|www\.|[a-z0-9-]+\.(com|ca|net|org|io|co|biz|info)\b)/i;
+const PHONE_RE = /(?:\+?1[-.\s]?)?(?:\(?\d{3}\)?[-.\s]?)\d{3}[-.\s]?\d{4}\b/;
+
+export function detectContactLeak(text = '') {
+  const s = String(text || '');
+  if (EMAIL_RE.test(s)) return 'email address';
+  if (PHONE_RE.test(s)) return 'phone number';
+  if (URL_RE.test(s)) return 'website link';
+  return null;
+}
+
 // Verify actual binary magic bytes of uploaded images (blocks disguised HTML/SVG/scripts)
 export function detectImageMagicBytes(buffer) {
   if (!Buffer.isBuffer(buffer) || buffer.length < 12) return null;
-  // PNG: 89 50 4E 47 0D 0A 1A 0A
-  if (
-    buffer[0] === 0x89 &&
-    buffer[1] === 0x50 &&
-    buffer[2] === 0x4e &&
-    buffer[3] === 0x47
-  ) {
+  if (buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47) {
     return 'png';
   }
-  // JPEG: FF D8 FF
   if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
     return 'jpg';
   }
-  // GIF: GIF87a or GIF89a
-  if (
-    buffer[0] === 0x47 &&
-    buffer[1] === 0x49 &&
-    buffer[2] === 0x46 &&
-    buffer[3] === 0x38
-  ) {
+  if (buffer[0] === 0x47 && buffer[1] === 0x49 && buffer[2] === 0x46 && buffer[3] === 0x38) {
     return 'gif';
   }
-  // WEBP: RIFF....WEBP
   if (
     buffer[0] === 0x52 &&
     buffer[1] === 0x49 &&
@@ -102,7 +140,9 @@ export function sanitizeHttpUrl(raw = '') {
   const s = String(raw || '').trim();
   if (!s) return '';
   try {
-    const parsed = new URL(s.startsWith('http://') || s.startsWith('https://') ? s : `https://${s}`);
+    const parsed = new URL(
+      s.startsWith('http://') || s.startsWith('https://') ? s : `https://${s}`
+    );
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '';
     return parsed.toString().slice(0, 500);
   } catch {

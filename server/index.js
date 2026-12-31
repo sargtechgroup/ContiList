@@ -6,19 +6,34 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
 import { db, initDb } from './db.js';
-import { signToken, verifyToken, authMiddleware, adminMiddleware, optionalAuth } from './auth.js';
+import {
+  signToken,
+  verifyToken,
+  setAuthCookie,
+  clearAuthCookie,
+  extractTokenFromRequest,
+  authMiddleware,
+  adminMiddleware,
+  optionalAuth,
+} from './auth.js';
 import { searchLocationsNA, reverseGeocodeNA, detectLocationByIp } from './locations.js';
 import {
   securityHeaders,
   createRateLimiter,
+  checkEmailLockout,
+  recordFailedEmailLogin,
+  clearFailedEmailLogin,
+  detectContactLeak,
   detectImageMagicBytes,
   sanitizeHttpUrl,
   clampText,
   validatePasswordStrength,
 } from './security.js';
+import { runEncryptedBackup, listEncryptedBackups, scheduleDailyBackups } from './backup.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 initDb();
+scheduleDailyBackups();
 
 const CREDIT_PRICE_USD = 2.5;
 const MAX_QUOTES_PER_LEAD = 5;
@@ -149,7 +164,7 @@ function hydratePro(row) {
 
 function getFullUser(userId) {
   const user = db
-    .prepare('SELECT id, uuid, name, email, role, phone, location, avatar_color, created_at FROM users WHERE id = ?')
+    .prepare('SELECT id, uuid, name, email, role, phone, location, avatar_color, email_verified, created_at FROM users WHERE id = ?')
     .get(userId);
   if (!user) return null;
   let proProfile = null;
@@ -157,7 +172,7 @@ function getFullUser(userId) {
     const raw = db.prepare('SELECT * FROM pro_profiles WHERE user_id = ?').get(user.id);
     proProfile = hydratePro(raw);
   }
-  return { ...user, proProfile };
+  return { ...user, email_verified: Boolean(user.email_verified), proProfile };
 }
 
 // --- HEALTH & STATS ---
@@ -246,10 +261,11 @@ app.post('/api/auth/register', (req, res) => {
   const avatarColor = colors[Math.floor(Math.random() * colors.length)];
   const passwordHash = bcrypt.hashSync(String(password), 10);
   const newUuid = crypto.randomUUID();
+  const verificationCode = String(Math.floor(100000 + Math.random() * 900000));
 
   const uRes = db
-    .prepare('INSERT INTO users (uuid, name, email, password_hash, role, phone, location, avatar_color) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-    .run(newUuid, clampText(name, 100), normalizedEmail, passwordHash, role, clampText(phone, 40), clampText(location, 160), avatarColor);
+    .prepare('INSERT INTO users (uuid, name, email, password_hash, role, phone, location, avatar_color, email_verified, verification_code) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)')
+    .run(newUuid, clampText(name, 100), normalizedEmail, passwordHash, role, clampText(phone, 40), clampText(location, 160), avatarColor, verificationCode);
 
   const userId = Number(uRes.lastInsertRowid);
 
@@ -307,7 +323,14 @@ app.post('/api/auth/register', (req, res) => {
 
   const fullUser = getFullUser(userId);
   const token = signToken(fullUser);
-  res.status(201).json({ token, user: fullUser });
+  setAuthCookie(req, res, token);
+  console.log(`[ContiList Email Verification] Code for ${normalizedEmail}: ${verificationCode}`);
+  res.status(201).json({
+    token,
+    user: fullUser,
+    emailVerificationRequired: true,
+    ...(process.env.NODE_ENV !== 'production' ? { devVerificationCode: verificationCode } : {}),
+  });
 });
 
 app.post('/api/auth/login', (req, res) => {
@@ -315,13 +338,103 @@ app.post('/api/auth/login', (req, res) => {
   if (!email || !password) {
     return res.status(400).json({ error: 'Email and password are required.' });
   }
-  const user = db.prepare('SELECT * FROM users WHERE email = ?').get(String(email).trim().toLowerCase());
-  if (!user || !bcrypt.compareSync(String(password), user.password_hash)) {
-    return res.status(401).json({ error: 'Invalid email or password.' });
+  const normalizedEmail = String(email).trim().toLowerCase();
+  const lock = checkEmailLockout(normalizedEmail);
+  if (lock.locked) {
+    return res.status(429).json({
+      error: `Account temporarily locked after too many failed attempts. Try again in ${lock.minutesLeft} minute(s).`,
+    });
   }
+
+  const user = db.prepare('SELECT * FROM users WHERE email = ?').get(normalizedEmail);
+  if (!user || !bcrypt.compareSync(String(password), user.password_hash)) {
+    const status = recordFailedEmailLogin(normalizedEmail);
+    return res.status(401).json({
+      error: status.locked
+        ? 'Too many failed attempts. This account is locked for 15 minutes.'
+        : `Invalid email or password. (${status.attemptsRemaining} attempt(s) remaining before temporary lockout.)`,
+    });
+  }
+  clearFailedEmailLogin(normalizedEmail);
   const fullUser = getFullUser(user.id);
   const token = signToken(fullUser);
+  setAuthCookie(req, res, token);
   res.json({ token, user: fullUser });
+});
+
+app.post('/api/auth/logout', (_req, res) => {
+  clearAuthCookie(res);
+  res.json({ ok: true });
+});
+
+app.post('/api/auth/verify-email', authMiddleware, (req, res) => {
+  const code = String(req.body?.code || '').trim();
+  if (!code) return res.status(400).json({ error: 'Verification code is required.' });
+  const row = db.prepare('SELECT verification_code FROM users WHERE id = ?').get(req.user.id);
+  if (!row || row.verification_code !== code) {
+    return res.status(400).json({ error: 'Invalid verification code.' });
+  }
+  db.prepare("UPDATE users SET email_verified = 1, verification_code = '' WHERE id = ?").run(req.user.id);
+  res.json({ ok: true, user: getFullUser(req.user.id) });
+});
+
+app.post('/api/auth/resend-verification', authMiddleware, (req, res) => {
+  const code = String(Math.floor(100000 + Math.random() * 900000));
+  db.prepare('UPDATE users SET verification_code = ? WHERE id = ?').run(code, req.user.id);
+  console.log(`[ContiList Email Verification] Resent code for ${req.user.email}: ${code}`);
+  res.json({
+    ok: true,
+    ...(process.env.NODE_ENV !== 'production' ? { devVerificationCode: code } : {}),
+  });
+});
+
+app.post('/api/auth/forgot-password', authLimiter, (req, res) => {
+  const email = String(req.body?.email || '').trim().toLowerCase();
+  if (!email) return res.status(400).json({ error: 'Email is required.' });
+  const user = db.prepare('SELECT id FROM users WHERE email = ?').get(email);
+  let devCode;
+  if (user) {
+    const resetCode = String(Math.floor(100000 + Math.random() * 900000));
+    const expires = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+    db.prepare('UPDATE users SET reset_token = ?, reset_expires = ? WHERE id = ?').run(
+      resetCode,
+      expires,
+      user.id
+    );
+    console.log(`[ContiList Password Reset] Reset code for ${email}: ${resetCode}`);
+    devCode = resetCode;
+  }
+  // Always return generic success to prevent account enumeration
+  res.json({
+    ok: true,
+    message: 'If an account matches that email, a 6-digit password reset code has been generated.',
+    ...(process.env.NODE_ENV !== 'production' && devCode ? { devResetCode: devCode } : {}),
+  });
+});
+
+app.post('/api/auth/reset-password', authLimiter, (req, res) => {
+  const email = String(req.body?.email || '').trim().toLowerCase();
+  const code = String(req.body?.code || '').trim();
+  const newPassword = String(req.body?.newPassword || '');
+  const pwdErr = validatePasswordStrength(newPassword);
+  if (pwdErr) return res.status(400).json({ error: pwdErr });
+
+  const user = db
+    .prepare('SELECT id, reset_token, reset_expires FROM users WHERE email = ?')
+    .get(email);
+  if (!user || !user.reset_token || user.reset_token !== code) {
+    return res.status(400).json({ error: 'Invalid email or reset code.' });
+  }
+  if (user.reset_expires && Date.now() > Date.parse(user.reset_expires)) {
+    return res.status(400).json({ error: 'Reset code has expired. Please request a new one.' });
+  }
+  const hash = bcrypt.hashSync(newPassword, 10);
+  db.prepare("UPDATE users SET password_hash = ?, reset_token = '', reset_expires = '' WHERE id = ?").run(
+    hash,
+    user.id
+  );
+  clearFailedEmailLogin(email);
+  res.json({ ok: true, message: 'Password updated! You can now sign in with your new password.' });
 });
 
 app.get('/api/auth/me', authMiddleware, (req, res) => {
@@ -876,11 +989,7 @@ app.post('/api/pros/me/verification', authMiddleware, (req, res) => {
 
 // --- ADMIN PRIVATE VERIFICATION DOCUMENT VAULT ---
 app.get('/api/admin/docs/:filename', (req, res) => {
-  // Support Bearer header or ?token= for opening private docs in a new tab
-  const token =
-    (req.headers.authorization && req.headers.authorization.startsWith('Bearer ')
-      ? req.headers.authorization.slice(7)
-      : String(req.query.token || '')) || '';
+  const token = extractTokenFromRequest(req) || String(req.query.token || '');
   if (!token) return res.status(401).json({ error: 'Admin authentication required.' });
   try {
     const payload = verifyToken(token);
@@ -913,6 +1022,17 @@ app.get('/api/admin/audit-logs', adminMiddleware, (_req, res) => {
     `)
     .all();
   res.json(rows);
+});
+
+app.get('/api/admin/backups', adminMiddleware, (_req, res) => {
+  res.json(listEncryptedBackups());
+});
+
+app.post('/api/admin/backups/run', adminMiddleware, (req, res) => {
+  const created = runEncryptedBackup();
+  if (!created) return res.status(500).json({ error: 'Database file not found.' });
+  logAdminAudit(req.user.id, 'encrypted_backup', created.filename, `${created.sizeBytes} bytes AES-256-GCM`);
+  res.status(201).json(created);
 });
 
 // --- ADMIN PRO VETTING QUEUE ---
@@ -1143,6 +1263,12 @@ app.post('/api/deals', authMiddleware, (req, res) => {
   if (!title || !description || !original_price || !deal_price) {
     return res.status(400).json({ error: 'Title, description, original price, and deal price are required.' });
   }
+  const dealLeak = detectContactLeak(`${title} ${description}`);
+  if (dealLeak) {
+    return res.status(400).json({
+      error: `Deal titles and descriptions cannot contain a ${dealLeak}. Customers unlock your contact info after claiming a ContiList voucher.`,
+    });
+  }
 
   // Priority Pros get 1 free Featured Deal slot; otherwise 5 credits featured / 2 credits standard
   const existingFeatured = db
@@ -1371,6 +1497,12 @@ app.post('/api/pros/:id/reviews', authMiddleware, (req, res) => {
   if (!numRating || numRating < 1 || numRating > 5 || !title || !comment) {
     return res.status(400).json({ error: 'Rating (1-5), title, and comment are required.' });
   }
+  const revLeak = detectContactLeak(`${title} ${comment}`);
+  if (revLeak) {
+    return res.status(400).json({
+      error: `Reviews cannot contain a ${revLeak} to protect user privacy.`,
+    });
+  }
   const pro = db.prepare('SELECT id, user_id FROM pro_profiles WHERE id = ?').get(proId);
   if (!pro) return res.status(404).json({ error: 'Professional not found.' });
   if (pro.user_id === req.user.id) {
@@ -1412,6 +1544,12 @@ app.post('/api/requests', optionalAuth, (req, res) => {
 
   if (!service_name || !location || !title) {
     return res.status(400).json({ error: 'Service, project title, and location are required.' });
+  }
+  const reqLeak = detectContactLeak(`${title} ${description || ''}`);
+  if (reqLeak) {
+    return res.status(400).json({
+      error: `Please remove the ${reqLeak} from your project title/notes — your contact details are shared automatically once a verified pro unlocks your request.`,
+    });
   }
 
   let customerId = req.user?.id;

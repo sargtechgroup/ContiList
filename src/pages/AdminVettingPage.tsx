@@ -18,6 +18,8 @@ import {
   X,
   Ban,
   RotateCcw,
+  Database,
+  ShieldAlert,
 } from 'lucide-react';
 import { api, getToken } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
@@ -68,6 +70,21 @@ interface AdminDealRow extends DealItem {
   pro_email?: string;
 }
 
+interface AdminAuditLogRow {
+  id: number;
+  admin_email: string;
+  action: string;
+  target: string;
+  details: string;
+  created_at: string;
+}
+
+interface EncryptedBackupRow {
+  filename: string;
+  sizeBytes: number;
+  createdAt: string;
+}
+
 export function AdminVettingPage() {
   const { user, login } = useAuth();
   const [adminEmail, setAdminEmail] = useState('');
@@ -75,12 +92,15 @@ export function AdminVettingPage() {
   const [authError, setAuthError] = useState('');
   const [signingIn, setSigningIn] = useState(false);
 
-  const [tab, setTab] = useState<'overview' | 'vetting' | 'users' | 'requests' | 'deals'>('overview');
+  const [tab, setTab] = useState<'overview' | 'vetting' | 'users' | 'requests' | 'deals' | 'security'>('overview');
   const [overview, setOverview] = useState<AdminOverview | null>(null);
   const [pros, setPros] = useState<ProProfile[]>([]);
   const [users, setUsers] = useState<AdminUserRow[]>([]);
   const [requests, setRequests] = useState<AdminRequestRow[]>([]);
   const [deals, setDeals] = useState<AdminDealRow[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AdminAuditLogRow[]>([]);
+  const [backups, setBackups] = useState<EncryptedBackupRow[]>([]);
+  const [runningBackup, setRunningBackup] = useState(false);
   const [inspectDeal, setInspectDeal] = useState<AdminDealRow | null>(null);
   const [loading, setLoading] = useState(true);
   const [notesById, setNotesById] = useState<Record<number, string>>({});
@@ -94,13 +114,17 @@ export function AdminVettingPage() {
       api<AdminUserRow[]>('/api/admin/users'),
       api<AdminRequestRow[]>('/api/admin/requests'),
       api<AdminDealRow[]>('/api/admin/deals'),
+      api<AdminAuditLogRow[]>('/api/admin/audit-logs'),
+      api<EncryptedBackupRow[]>('/api/admin/backups'),
     ])
-      .then(([ov, pr, us, rq, dl]) => {
+      .then(([ov, pr, us, rq, dl, logs, bks]) => {
         setOverview(ov);
         setPros(pr);
         setUsers(us);
         setRequests(rq);
         setDeals(dl);
+        setAuditLogs(logs);
+        setBackups(bks);
       })
       .catch(() => {})
       .finally(() => setLoading(false));
@@ -269,6 +293,20 @@ export function AdminVettingPage() {
     loadAll();
   };
 
+  const handleRunBackup = async () => {
+    setRunningBackup(true);
+    setBanner('');
+    try {
+      const created = await api<EncryptedBackupRow>('/api/admin/backups/run', { method: 'POST' });
+      setBanner(`Encrypted AES-256-GCM backup created: ${created.filename}`);
+      loadAll();
+    } catch {
+      setBanner('Failed to create encrypted backup.');
+    } finally {
+      setRunningBackup(false);
+    }
+  };
+
   const handleDeleteDeal = async (id: number) => {
     await api(`/api/admin/deals/${id}`, { method: 'DELETE' });
     setBanner(`Removed deal #${id}.`);
@@ -316,12 +354,13 @@ export function AdminVettingPage() {
           { id: 'users', label: `Users & Credits (${users.length})` },
           { id: 'requests', label: `Leads Moderation (${requests.length})` },
           { id: 'deals', label: `Local Deals (${deals.length})` },
+          { id: 'security', label: 'Security & Backups' },
         ].map((t) => (
           <button
             key={t.id}
             type="button"
             onClick={() =>
-              setTab(t.id as 'overview' | 'vetting' | 'users' | 'requests' | 'deals')
+              setTab(t.id as 'overview' | 'vetting' | 'users' | 'requests' | 'deals' | 'security')
             }
             className={`px-4 py-3 text-sm font-semibold border-b-2 whitespace-nowrap cursor-pointer ${
               tab === t.id
@@ -736,6 +775,109 @@ export function AdminVettingPage() {
                   </div>
                 ))
               )}
+            </div>
+          )}
+
+          {/* SECURITY, AUDIT LOG & ENCRYPTED BACKUPS */}
+          {tab === 'security' && (
+            <div className="space-y-6">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {[
+                  { title: 'HttpOnly SameSite=Strict Cookies', desc: 'Session JWTs are stored in HttpOnly cookies, hidden from browser JS.' },
+                  { title: 'Per-Email Brute-Force Lockout', desc: '5 failed login attempts lock that email for 15 minutes + IP rate limiting.' },
+                  { title: 'Anti-Contact-Leak Filter', desc: 'Blocks phone numbers, emails & URLs in deals, requests & reviews.' },
+                  { title: 'Private Doc Vault + Auto-Purge ID', desc: 'Gov IDs & licenses stay outside /uploads; IDs delete immediately on review.' },
+                  { title: 'Binary Magic-Byte Upload Checks', desc: 'Blocks disguised HTML, SVG, or script uploads on all image endpoints.' },
+                  { title: 'AES-256-GCM Daily Backups', desc: 'Encrypted database snapshots run automatically every 24h (14-day retention).' },
+                ].map((item) => (
+                  <div key={item.title} className="bg-white rounded-2xl border border-slate-200 p-4">
+                    <div className="flex items-center gap-2 text-xs font-bold text-emerald-700 mb-1">
+                      <CheckCircle2 className="w-4 h-4 shrink-0" /> {item.title}
+                    </div>
+                    <p className="text-xs text-slate-500 leading-relaxed">{item.desc}</p>
+                  </div>
+                ))}
+              </div>
+
+              {/* Encrypted Backups */}
+              <div className="bg-white rounded-2xl border border-slate-200 p-6">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                  <div>
+                    <h2 className="font-display font-bold text-base text-slate-900 flex items-center gap-2">
+                      <Database className="w-4 h-4 text-blue-600" />
+                      AES-256-GCM Encrypted Database Backups ({backups.length})
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      Stored encrypted in server/backups/ (rolling 14-day retention).
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={runningBackup}
+                    onClick={handleRunBackup}
+                    className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-bold cursor-pointer shrink-0"
+                  >
+                    {runningBackup ? 'Encrypting...' : 'Run Encrypted Backup Now'}
+                  </button>
+                </div>
+
+                {backups.length === 0 ? (
+                  <p className="text-xs text-slate-500">No backups created yet.</p>
+                ) : (
+                  <div className="divide-y divide-slate-100 text-xs">
+                    {backups.map((b) => (
+                      <div key={b.filename} className="py-2.5 flex items-center justify-between">
+                        <span className="font-mono font-semibold text-slate-800">{b.filename}</span>
+                        <span className="text-slate-500">
+                          {(b.sizeBytes / 1024).toFixed(1)} KB • {b.createdAt.slice(0, 19).replace('T', ' ')}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Admin Audit Log */}
+              <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+                <div className="px-6 py-4 border-b border-slate-100">
+                  <h2 className="font-display font-bold text-base text-slate-900 flex items-center gap-2">
+                    <ShieldAlert className="w-4 h-4 text-blue-600" />
+                    Admin Audit Log ({auditLogs.length})
+                  </h2>
+                </div>
+                {auditLogs.length === 0 ? (
+                  <div className="p-6 text-center text-xs text-slate-500">
+                    No admin actions recorded yet.
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-50 text-slate-500 uppercase font-bold">
+                        <tr>
+                          <th className="px-5 py-3">Timestamp</th>
+                          <th className="px-4 py-3">Admin</th>
+                          <th className="px-4 py-3">Action</th>
+                          <th className="px-4 py-3">Target</th>
+                          <th className="px-5 py-3">Details</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {auditLogs.map((log) => (
+                          <tr key={log.id} className="hover:bg-slate-50/60">
+                            <td className="px-5 py-2.5 font-mono text-[11px] text-slate-500">
+                              {log.created_at}
+                            </td>
+                            <td className="px-4 py-2.5 text-slate-700">{log.admin_email}</td>
+                            <td className="px-4 py-2.5 font-bold text-blue-700">{log.action}</td>
+                            <td className="px-4 py-2.5 font-mono text-slate-700">{log.target}</td>
+                            <td className="px-5 py-2.5 text-slate-600">{log.details}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
             </div>
           )}
 

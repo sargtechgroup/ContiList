@@ -53,6 +53,56 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
+  // Forgot / Reset Password flow
+  const [showReset, setShowReset] = useState(false);
+  const [resetEmail, setResetEmail] = useState('');
+  const [resetCode, setResetCode] = useState('');
+  const [resetNewPass, setResetNewPass] = useState('');
+  const [resetStep, setResetStep] = useState<'request' | 'confirm'>('request');
+  const [resetMsg, setResetMsg] = useState('');
+
+  const handleRequestReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setResetMsg('');
+    setError('');
+    try {
+      const res = await api<{ message: string; devResetCode?: string }>('/api/auth/forgot-password', {
+        method: 'POST',
+        body: JSON.stringify({ email: resetEmail }),
+      });
+      setResetMsg(
+        res.devResetCode
+          ? `${res.message} (Dev code: ${res.devResetCode})`
+          : res.message
+      );
+      setResetStep('confirm');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not send reset code.');
+    }
+  };
+
+  const handleConfirmReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setResetMsg('');
+    setError('');
+    try {
+      const res = await api<{ message: string }>('/api/auth/reset-password', {
+        method: 'POST',
+        body: JSON.stringify({
+          email: resetEmail,
+          code: resetCode,
+          newPassword: resetNewPass,
+        }),
+      });
+      setResetMsg(res.message);
+      setShowReset(false);
+      setResetStep('request');
+      setEmail(resetEmail);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not reset password.');
+    }
+  };
+
   useEffect(() => {
     if (mode === 'signup') {
       api<ServiceItem[]>('/api/services')
@@ -608,13 +658,28 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
           </div>
         </form>
 
-        <div className="mt-6 text-center text-xs text-slate-500">
+        <div className="mt-6 text-center text-xs text-slate-500 space-y-2">
           {mode === 'login' ? (
             <>
-              New to ContiList?{' '}
-              <Link to="/signup" className="font-semibold text-blue-600 hover:text-blue-700">
-                Create an account
-              </Link>
+              <div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowReset((v) => !v);
+                    setResetEmail(email);
+                    setResetMsg('');
+                  }}
+                  className="font-semibold text-slate-600 hover:text-blue-600 underline cursor-pointer"
+                >
+                  Forgot your password?
+                </button>
+              </div>
+              <div>
+                New to ContiList?{' '}
+                <Link to="/signup" className="font-semibold text-blue-600 hover:text-blue-700">
+                  Create an account
+                </Link>
+              </div>
             </>
           ) : (
             <>
@@ -625,6 +690,60 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
             </>
           )}
         </div>
+
+        {mode === 'login' && showReset && (
+          <div className="mt-5 pt-5 border-t border-slate-200 space-y-3">
+            <div className="text-xs font-bold text-slate-900">Reset Your Password</div>
+            {resetMsg && (
+              <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs">
+                {resetMsg}
+              </div>
+            )}
+            {resetStep === 'request' ? (
+              <form onSubmit={handleRequestReset} className="space-y-2.5">
+                <input
+                  type="email"
+                  required
+                  value={resetEmail}
+                  onChange={(e) => setResetEmail(e.target.value)}
+                  placeholder="Enter your account email"
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm"
+                />
+                <button
+                  type="submit"
+                  className="w-full py-2 rounded-xl bg-slate-900 text-white text-xs font-bold cursor-pointer"
+                >
+                  Send 6-Digit Reset Code
+                </button>
+              </form>
+            ) : (
+              <form onSubmit={handleConfirmReset} className="space-y-2.5">
+                <input
+                  type="text"
+                  required
+                  value={resetCode}
+                  onChange={(e) => setResetCode(e.target.value)}
+                  placeholder="6-digit reset code"
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm"
+                />
+                <input
+                  type="password"
+                  required
+                  value={resetNewPass}
+                  onChange={(e) => setResetNewPass(e.target.value)}
+                  placeholder="New password (8+ chars, letter + number)"
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm"
+                />
+                <button
+                  type="submit"
+                  className="w-full py-2 rounded-xl bg-blue-600 text-white text-xs font-bold cursor-pointer"
+                >
+                  Update Password
+                </button>
+              </form>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

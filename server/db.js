@@ -40,6 +40,10 @@ export function initDb() {
       phone TEXT DEFAULT '',
       location TEXT DEFAULT '',
       avatar_color TEXT DEFAULT '#2563eb',
+      email_verified INTEGER DEFAULT 0,
+      verification_code TEXT DEFAULT '',
+      reset_token TEXT DEFAULT '',
+      reset_expires TEXT DEFAULT '',
       created_at TEXT DEFAULT (datetime('now'))
     );
 
@@ -273,6 +277,21 @@ export function initDb() {
       COMMIT;
     `);
     db.exec('PRAGMA foreign_keys = ON;');
+  }
+
+  // Ensure email verification & password reset columns exist on existing DBs
+  const uCols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
+  if (!uCols.includes('email_verified')) {
+    db.exec('ALTER TABLE users ADD COLUMN email_verified INTEGER DEFAULT 0');
+  }
+  if (!uCols.includes('verification_code')) {
+    db.exec("ALTER TABLE users ADD COLUMN verification_code TEXT DEFAULT ''");
+  }
+  if (!uCols.includes('reset_token')) {
+    db.exec("ALTER TABLE users ADD COLUMN reset_token TEXT DEFAULT ''");
+  }
+  if (!uCols.includes('reset_expires')) {
+    db.exec("ALTER TABLE users ADD COLUMN reset_expires TEXT DEFAULT ''");
   }
 
   // Ensure configured Admin account exists (credentials from .env / environment variables)

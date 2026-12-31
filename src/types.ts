@@ -7,6 +7,7 @@ export interface User {
   phone: string;
   location: string;
   avatar_color: string;
+  email_verified?: boolean;
   created_at: string;
   proProfile?: ProProfile | null;
 }

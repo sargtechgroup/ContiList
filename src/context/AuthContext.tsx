@@ -19,12 +19,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   const refreshUser = useCallback(async () => {
-    const token = getToken();
-    if (!token) {
-      setUser(null);
-      setLoading(false);
-      return;
-    }
     try {
       const data = await api<{ user: User }>('/api/auth/me');
       setUser(data.user);
@@ -64,6 +58,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = () => {
+    api('/api/auth/logout', { method: 'POST' }).catch(() => {});
     setToken(null);
     setUser(null);
   };
