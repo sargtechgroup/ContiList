@@ -4260,6 +4260,133 @@ app.post('/api/phase6/homefax/orders', authMiddleware, requireFeatureFlag('homef
   res.status(201).json(db.prepare('SELECT * FROM homefax_orders WHERE id = ?').get(Number(ins.lastInsertRowid)));
 });
 
+// --- CUSTOMER REMEDIATION & DISPUTE RESOLUTION CENTER ---
+app.get('/api/remediation/mine', authMiddleware, (req, res) => {
+  const cases = db
+    .prepare(`
+      SELECT c.*, r.title as request_title, r.service_name, p.business_name as pro_business_name
+      FROM remediation_cases c
+      LEFT JOIN requests r ON r.id = c.request_id
+      LEFT JOIN pro_profiles p ON p.id = c.pro_id
+      WHERE c.customer_id = ?
+      ORDER BY c.id DESC
+    `)
+    .all(req.user.id);
+
+  const jobs = db
+    .prepare(`
+      SELECT r.id as request_id, r.title, r.service_name, r.status, r.hired_pro_id as pro_id,
+             p.business_name
+      FROM requests r
+      LEFT JOIN pro_profiles p ON p.id = r.hired_pro_id
+      WHERE r.customer_id = ?
+      ORDER BY r.id DESC LIMIT 30
+    `)
+    .all(req.user.id);
+
+  res.json({ cases, jobs });
+});
+
+app.post('/api/remediation/cases', authMiddleware, (req, res) => {
+  const {
+    request_id = null,
+    issue_category = 'Quality / Workmanship Issue',
+    desired_outcome = 'Pro Return & Fix',
+    description,
+    business_name = '',
+    evidencePhotoData = '',
+  } = req.body || {};
+
+  const cleanDesc = clampText(description, 1200);
+  if (!cleanDesc || cleanDesc.length < 10) {
+    return res.status(400).json({ error: 'Please describe the issue in at least 10 characters.' });
+  }
+
+  let proId = null;
+  let resolvedBiz = clampText(business_name, 120);
+  let resolvedReqId = null;
+
+  if (request_id) {
+    const reqRow = db
+      .prepare('SELECT r.id, r.hired_pro_id, p.business_name FROM requests r LEFT JOIN pro_profiles p ON p.id = r.hired_pro_id WHERE r.id = ? AND r.customer_id = ?')
+      .get(Number(request_id), req.user.id);
+    if (reqRow) {
+      resolvedReqId = reqRow.id;
+      proId = reqRow.hired_pro_id || null;
+      if (!resolvedBiz && reqRow.business_name) resolvedBiz = reqRow.business_name;
+    }
+  }
+
+  let evidenceUrl = '';
+  if (evidencePhotoData && typeof evidencePhotoData === 'string' && evidencePhotoData.startsWith('data:image/')) {
+    evidenceUrl = saveBase64Image(evidencePhotoData, `remediation-${req.user.id}`) || '';
+  }
+
+  const caseRef = `REM-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+  const ins = db
+    .prepare(`
+      INSERT INTO remediation_cases (
+        case_ref, customer_id, pro_id, request_id, business_name, issue_category,
+        desired_outcome, description, evidence_photo_url, status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open')
+    `)
+    .run(
+      caseRef,
+      req.user.id,
+      proId,
+      resolvedReqId,
+      resolvedBiz,
+      clampText(issue_category, 80),
+      clampText(desired_outcome, 80),
+      cleanDesc,
+      evidenceUrl
+    );
+
+  const created = db.prepare('SELECT * FROM remediation_cases WHERE id = ?').get(Number(ins.lastInsertRowid));
+  res.status(201).json({ case: created });
+});
+
+app.get('/api/admin/remediation', adminMiddleware, (_req, res) => {
+  const rows = db
+    .prepare(`
+      SELECT c.*, u.name as customer_name, u.email as customer_email,
+             r.title as request_title, p.business_name as pro_business_name, p.suspended as pro_suspended
+      FROM remediation_cases c
+      JOIN users u ON u.id = c.customer_id
+      LEFT JOIN requests r ON r.id = c.request_id
+      LEFT JOIN pro_profiles p ON p.id = c.pro_id
+      ORDER BY CASE c.status WHEN 'open' THEN 0 WHEN 'in_review' THEN 1 WHEN 'pro_notified' THEN 2 ELSE 3 END, c.id DESC
+    `)
+    .all()
+    .map((r) => ({ ...r, pro_suspended: Boolean(r.pro_suspended) }));
+  res.json(rows);
+});
+
+app.patch('/api/admin/remediation/:id', adminMiddleware, (req, res) => {
+  const id = Number(req.params.id);
+  const existing = db.prepare('SELECT * FROM remediation_cases WHERE id = ?').get(id);
+  if (!existing) return res.status(404).json({ error: 'Remediation case not found.' });
+
+  const { status, resolution_notes } = req.body || {};
+  const nextStatus = ['open', 'pro_notified', 'in_review', 'resolved', 'closed'].includes(status)
+    ? status
+    : existing.status;
+  const nextNotes =
+    resolution_notes !== undefined ? clampText(resolution_notes, 1000) : existing.resolution_notes;
+
+  db.prepare(
+    "UPDATE remediation_cases SET status = ?, resolution_notes = ?, updated_at = datetime('now') WHERE id = ?"
+  ).run(nextStatus, nextNotes, id);
+
+  logAdminAudit(
+    req.user.id,
+    'remediation_update',
+    `case:${existing.case_ref}`,
+    `status=${nextStatus}${nextNotes ? `, notes=${nextNotes.slice(0, 120)}` : ''}`
+  );
+  res.json({ ok: true, status: nextStatus });
+});
+
 // --- DYNAMIC SEO XML SITEMAP (ALL SERVICES x 100 CANADA & USA CITIES) & ROBOTS.TXT ---
 app.get('/robots.txt', (_req, res) => {
   const baseUrl = (process.env.PUBLIC_SITE_URL || 'https://contilist.com').replace(/\/$/, '');

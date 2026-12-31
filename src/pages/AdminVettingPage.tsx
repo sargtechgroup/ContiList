@@ -29,6 +29,7 @@ import { AdminSecurityTab } from '../components/AdminSecurityTab';
 import { AdminRoadmapTab } from '../components/AdminRoadmapTab';
 import { AdminOutboundCrmTab } from '../components/AdminOutboundCrmTab';
 import { AdminFeatureFlagsTab } from '../components/AdminFeatureFlagsTab';
+import { AdminRemediationTab } from '../components/AdminRemediationTab';
 import type { DealItem, ProProfile } from '../types';
 
 interface AdminOverview {
@@ -98,7 +99,7 @@ export function AdminVettingPage() {
   const [authError, setAuthError] = useState('');
   const [signingIn, setSigningIn] = useState(false);
 
-  const [tab, setTab] = useState<'overview' | 'vetting' | 'users' | 'requests' | 'deals' | 'catalog' | 'contitiser' | 'crm' | 'features' | 'roadmap' | 'security'>('overview');
+  const [tab, setTab] = useState<'overview' | 'vetting' | 'users' | 'requests' | 'deals' | 'remediation' | 'catalog' | 'contitiser' | 'crm' | 'features' | 'roadmap' | 'security'>('overview');
   const [overview, setOverview] = useState<AdminOverview | null>(null);
   const [pros, setPros] = useState<ProProfile[]>([]);
   const [users, setUsers] = useState<AdminUserRow[]>([]);
@@ -360,6 +361,7 @@ export function AdminVettingPage() {
           { id: 'users', label: `Users & Credits (${users.length})` },
           { id: 'requests', label: `Leads Moderation (${requests.length})` },
           { id: 'deals', label: `Local Deals (${deals.length})` },
+          { id: 'remediation', label: 'Remediation' },
           { id: 'catalog', label: 'Categories & Services' },
           { id: 'contitiser', label: 'Contitiser Ads' },
           { id: 'crm', label: 'Sales CRM' },
@@ -378,6 +380,7 @@ export function AdminVettingPage() {
                   | 'users'
                   | 'requests'
                   | 'deals'
+                  | 'remediation'
                   | 'catalog'
                   | 'contitiser'
                   | 'crm'
@@ -801,6 +804,9 @@ export function AdminVettingPage() {
               )}
             </div>
           )}
+
+          {/* CUSTOMER REMEDIATION & DISPUTES TAB */}
+          {tab === 'remediation' && <AdminRemediationTab />}
 
           {/* CATEGORIES & SERVICES MANAGER TAB */}
           {tab === 'catalog' && <AdminCatalogTab />}

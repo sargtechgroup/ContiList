@@ -625,6 +625,23 @@ export function initDb() {
       report_ref TEXT NOT NULL UNIQUE,
       created_at TEXT DEFAULT (datetime('now'))
     );
+
+    CREATE TABLE IF NOT EXISTS remediation_cases (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      case_ref TEXT NOT NULL UNIQUE,
+      customer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      pro_id INTEGER REFERENCES pro_profiles(id) ON DELETE SET NULL,
+      request_id INTEGER REFERENCES requests(id) ON DELETE SET NULL,
+      business_name TEXT DEFAULT '',
+      issue_category TEXT NOT NULL,
+      desired_outcome TEXT NOT NULL,
+      description TEXT NOT NULL,
+      evidence_photo_url TEXT DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open', 'pro_notified', 'in_review', 'resolved', 'closed')),
+      resolution_notes TEXT DEFAULT '',
+      created_at TEXT DEFAULT (datetime('now')),
+      updated_at TEXT DEFAULT (datetime('now'))
+    );
   `);
 
   // Ensure all real trade services & auto services exist

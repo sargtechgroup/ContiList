@@ -24,6 +24,7 @@ import { InstantBookPage } from './pages/InstantBookPage';
 import { CommercialContractsPage } from './pages/CommercialContractsPage';
 import { Phase5EnterprisePage } from './pages/Phase5EnterprisePage';
 import { Phase6HubPage } from './pages/Phase6HubPage';
+import { CustomerRemediationPage } from './pages/CustomerRemediationPage';
 
 export function App() {
   return (
@@ -60,6 +61,7 @@ export function App() {
               <Route path="/enterprise" element={<Phase5EnterprisePage />} />
               <Route path="/global-suite" element={<Phase6HubPage initialTab="contractor_payroll" />} />
               <Route path="/homefax" element={<Phase6HubPage initialTab="homefax_reports" />} />
+              <Route path="/remediation" element={<CustomerRemediationPage />} />
               <Route path="/services/:serviceSlug" element={<CityServiceLandingPage />} />
               <Route path="/services/:serviceSlug/:citySlug" element={<CityServiceLandingPage />} />
               <Route path="/admin" element={<AdminVettingPage />} />

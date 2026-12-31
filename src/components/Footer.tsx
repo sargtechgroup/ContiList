@@ -42,6 +42,7 @@ export function Footer() {
               <li><Link to="/commercial" className="hover:text-white transition-colors">Commercial & Insurance Claims</Link></li>
               <li><Link to="/partners" className="hover:text-white transition-colors">B2B & City Partners</Link></li>
               <li><Link to="/dashboard" className="hover:text-white transition-colors">Manage My Requests</Link></li>
+              <li><Link to="/remediation" className="hover:text-white transition-colors">Customer Remediation Center</Link></li>
             </ul>
           </div>
 

@@ -309,12 +309,20 @@ export function CustomerDashboardPage() {
             </button>
           )}
         </div>
-        <Link
-          to="/request"
-          className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-sm shadow-blue-600/20 transition-colors"
-        >
-          <Plus className="w-4 h-4" /> Post New Request
-        </Link>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Link
+            to="/remediation"
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-colors"
+          >
+            Remediation Center
+          </Link>
+          <Link
+            to="/request"
+            className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-sm shadow-blue-600/20 transition-colors"
+          >
+            <Plus className="w-4 h-4" /> Post New Request
+          </Link>
+        </div>
       </div>
 
       {actionMsg && (
