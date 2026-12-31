@@ -31,7 +31,7 @@ import {
   validatePasswordStrength,
 } from './security.js';
 import { runEncryptedBackup, listEncryptedBackups, scheduleDailyBackups } from './backup.js';
-import { runContiBotOnce, startContiBotScheduler } from './contibot.js';
+import { runContiBotOnce, startContiBotScheduler, contibotEvents, contibotLiveLogs, emitBotEvent } from './contibot.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 initDb();
@@ -1657,6 +1657,7 @@ app.post('/api/admin/contitiser/generate', adminMiddleware, (req, res) => {
     .get(Number(ins.lastInsertRowid));
 
   logAdminAudit(req.user.id, 'contitiser_create', `campaign:${created.id}`, name);
+  emitBotEvent('publish', 'CONTITISER', `Manual campaign published live: "${headline}" (${cleanCity} • ${serviceName})`);
 
   res.status(201).json({
     ...created,
@@ -4510,6 +4511,39 @@ app.get('/api/admin/owner-financials', mainAdminMiddleware, (_req, res) => {
 });
 
 // --- CONTIBOT: AUTONOMOUS AI ADVERTISING BOT ---
+// Real-time Server-Sent Events stream of ContiBot & Contitiser activity
+app.get('/api/admin/contibot/stream', (req, res) => {
+  const token = extractTokenFromRequest(req) || String(req.query?.token || '');
+  const payload = token ? verifyToken(token) : null;
+  if (!payload || payload.role !== 'admin') {
+    return res.status(403).json({ error: 'Admin access required.' });
+  }
+
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Connection', 'keep-alive');
+  res.flushHeaders?.();
+
+  // Send recent log history immediately
+  for (const item of contibotLiveLogs.slice(-30)) {
+    res.write(`data: ${JSON.stringify(item)}\n\n`);
+  }
+
+  const onLog = (entry) => {
+    res.write(`data: ${JSON.stringify(entry)}\n\n`);
+  };
+  contibotEvents.on('log', onLog);
+
+  const heartbeat = setInterval(() => {
+    res.write(': ping\n\n');
+  }, 20000);
+
+  req.on('close', () => {
+    clearInterval(heartbeat);
+    contibotEvents.off('log', onLog);
+  });
+});
+
 app.get('/api/admin/contibot', adminMiddleware, (_req, res) => {
   const config = db.prepare('SELECT * FROM contibot_config WHERE id = 1').get();
   const posts = db.prepare('SELECT * FROM contibot_posts ORDER BY id DESC LIMIT 50').all();

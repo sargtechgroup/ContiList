@@ -1,6 +1,14 @@
-import { useEffect, useState } from 'react';
-import { Bot, Play, Power, Save, Copy, Check, Trash2, Sparkles } from 'lucide-react';
-import { api } from '../lib/api';
+import { useEffect, useRef, useState } from 'react';
+import { Bot, Play, Power, Save, Copy, Check, Trash2, Sparkles, Terminal } from 'lucide-react';
+import { api, getToken } from '../lib/api';
+
+interface LiveLogEntry {
+  id: number;
+  timestamp: string;
+  level: 'info' | 'ai' | 'publish' | 'success' | 'warn';
+  step: string;
+  message: string;
+}
 
 interface ContiBotConfig {
   enabled: boolean;
@@ -37,6 +45,9 @@ export function AdminContiBotSection({ onPublished }: { onPublished?: () => void
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState('');
   const [copiedId, setCopiedId] = useState<number | null>(null);
+  const [liveLogs, setLiveLogs] = useState<LiveLogEntry[]>([]);
+  const [streamConnected, setStreamConnected] = useState(false);
+  const consoleEndRef = useRef<HTMLDivElement | null>(null);
 
   const load = () => {
     api<{ config: ContiBotConfig; posts: ContiBotPost[] }>('/api/admin/contibot')
@@ -49,7 +60,30 @@ export function AdminContiBotSection({ onPublished }: { onPublished?: () => void
 
   useEffect(() => {
     load();
+    const token = getToken();
+    const url = `/api/admin/contibot/stream${token ? `?token=${encodeURIComponent(token)}` : ''}`;
+    const es = new EventSource(url, { withCredentials: true });
+    es.onopen = () => setStreamConnected(true);
+    es.onmessage = (evt) => {
+      try {
+        const entry = JSON.parse(evt.data) as LiveLogEntry;
+        setLiveLogs((prev) => {
+          if (prev.some((x) => x.id === entry.id)) return prev;
+          return [...prev.slice(-60), entry];
+        });
+      } catch {
+        // ignore
+      }
+    };
+    es.onerror = () => setStreamConnected(false);
+    return () => {
+      es.close();
+    };
   }, []);
+
+  useEffect(() => {
+    consoleEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [liveLogs.length]);
 
   const handleSave = async (nextCfg?: ContiBotConfig) => {
     const target = nextCfg || cfg;
@@ -217,6 +251,74 @@ export function AdminContiBotSection({ onPublished }: { onPublished?: () => void
             {cfg.facebookConnected ? 'Connected' : 'Optional (Set FB_PAGE_ID + FB_PAGE_ACCESS_TOKEN)'}
           </strong>
         </span>
+      </div>
+
+      {/* Real-Time AI Activity Console (Live SSE Stream) */}
+      <div className="rounded-2xl bg-black/70 border border-slate-800 overflow-hidden">
+        <div className="px-4 py-2.5 bg-slate-900/90 border-b border-slate-800 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs font-bold text-slate-200">
+            <Terminal className="w-3.5 h-3.5 text-emerald-400" />
+            Real-Time AI Advertising Console
+          </div>
+          <div className="flex items-center gap-2">
+            <span
+              className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${
+                streamConnected
+                  ? 'bg-emerald-500/20 text-emerald-300'
+                  : 'bg-slate-800 text-slate-400'
+              }`}
+            >
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  streamConnected ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'
+                }`}
+              />
+              {streamConnected ? 'LIVE STREAM' : 'CONNECTING...'}
+            </span>
+            {liveLogs.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setLiveLogs([])}
+                className="text-[10px] text-slate-400 hover:text-white cursor-pointer"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+        </div>
+        <div className="p-3.5 font-mono text-[11px] space-y-1.5 max-h-52 overflow-y-auto">
+          {liveLogs.length === 0 ? (
+            <div className="text-slate-500">
+              Waiting for ContiBot or Contitiser activity... Click &ldquo;Run ContiBot Now&rdquo; or
+              publish an ad below to watch the AI work in real time.
+            </div>
+          ) : (
+            liveLogs.map((log) => {
+              const badgeColor =
+                log.level === 'success'
+                  ? 'bg-emerald-500/20 text-emerald-300'
+                  : log.level === 'ai'
+                  ? 'bg-purple-500/20 text-purple-300'
+                  : log.level === 'publish'
+                  ? 'bg-amber-500/20 text-amber-300'
+                  : log.level === 'warn'
+                  ? 'bg-red-500/20 text-red-300'
+                  : 'bg-blue-500/20 text-blue-300';
+              return (
+                <div key={log.id} className="flex items-start gap-2 leading-relaxed">
+                  <span className="text-slate-500 shrink-0">
+                    {new Date(log.timestamp).toLocaleTimeString()}
+                  </span>
+                  <span className={`px-1.5 py-0.2 rounded text-[10px] font-bold shrink-0 ${badgeColor}`}>
+                    {log.step}
+                  </span>
+                  <span className="text-slate-200 break-words">{log.message}</span>
+                </div>
+              );
+            })
+          )}
+          <div ref={consoleEndRef} />
+        </div>
       </div>
 
       {/* Recent ContiBot Auto-Published Posts */}

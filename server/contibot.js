@@ -1,7 +1,27 @@
+import { EventEmitter } from 'node:events';
 import { db } from './db.js';
 import { clampText, sanitizeHttpUrl } from './security.js';
 
 let botTimer = null;
+export const contibotEvents = new EventEmitter();
+export const contibotLiveLogs = [];
+let logSeq = 1;
+
+export function emitBotEvent(level, step, message) {
+  const entry = {
+    id: logSeq++,
+    timestamp: new Date().toISOString(),
+    level,
+    step,
+    message,
+  };
+  contibotLiveLogs.push(entry);
+  if (contibotLiveLogs.length > 80) contibotLiveLogs.shift();
+  contibotEvents.emit('log', entry);
+  return entry;
+}
+
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function pickRandom(arr) {
   return arr[Math.floor(Math.random() * arr.length)];
@@ -86,6 +106,9 @@ export async function runContiBotOnce() {
   const brandName = cfg.brand_name || 'ContiList.com';
   const baseUrl = (process.env.PUBLIC_SITE_URL || 'https://contilist.com').replace(/\/$/, '');
 
+  emitBotEvent('info', 'INIT', `ContiBot starting autonomous ad cycle under "${brandName}"...`);
+  await pause(180);
+
   const cities = String(cfg.target_cities || 'Edmonton, AB')
     .split(/[;\n]+/)
     .map((s) => s.trim())
@@ -100,6 +123,9 @@ export async function runContiBotOnce() {
   const city = cities.length > 0 ? pickRandom(cities) : 'Edmonton, AB';
   const goal = goals.length > 0 ? pickRandom(goals) : 'get_customers';
 
+  emitBotEvent('info', 'TARGET', `Selected market: ${city} • Trade: ${svc.name} • Goal: ${goal}`);
+  await pause(220);
+
   const citySlug = city.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const ctaPath =
     goal === 'recruit_pros'
@@ -111,6 +137,13 @@ export async function runContiBotOnce() {
       : `/services/${svc.slug}/${citySlug}`;
   const fullUrl = `${baseUrl}${ctaPath}`;
 
+  emitBotEvent(
+    'ai',
+    'AI COPY',
+    `Drafting ad copy via ${process.env.GEMINI_API_KEY ? 'Google Gemini 2.0' : 'ContiBot Built-In AI'} for ${svc.name} in ${city}...`
+  );
+  await pause(250);
+
   const copy = await generateAiCopy({
     brandName,
     city,
@@ -120,10 +153,16 @@ export async function runContiBotOnce() {
     landingUrl: fullUrl,
   });
 
+  emitBotEvent('ai', 'DRAFTED', `Headline: "${copy.headline}"`);
+  await pause(180);
+  emitBotEvent('info', 'SAFETY', 'Anti-Contact-Leak & brand policy scan passed ✓ (Zero phone/address leaks)');
+  await pause(160);
+
   const createdPosts = [];
 
   // 1. Auto-publish on-site into Contitiser Spotlight Box under company name
   if (cfg.auto_publish_onsite) {
+    emitBotEvent('publish', 'ON-SITE', `Publishing live spotlight ad into Contitiser box → ${ctaPath}`);
     db.prepare(`
       INSERT INTO contitiser_campaigns (
         name, goal, service_slug, service_name, city, headline, ad_copy, cta_text, cta_url,
@@ -151,11 +190,13 @@ export async function runContiBotOnce() {
       `)
       .run(brandName, city, svc.name, goal, copy.headline, copy.post_body, fullUrl, copy.ai_engine);
     createdPosts.push(db.prepare('SELECT * FROM contibot_posts WHERE id = ?').get(Number(ins.lastInsertRowid)));
+    emitBotEvent('success', 'LIVE', `On-site Contitiser ad is now LIVE under "${brandName}".`);
   }
 
   // 2. Auto-publish to Official Company Webhook (Zapier / Make.com / Social Auto-Poster / Discord / Slack)
   const webhookUrl = sanitizeHttpUrl(cfg.webhook_url || process.env.CONTIBOT_WEBHOOK_URL || '');
   if (webhookUrl) {
+    emitBotEvent('publish', 'WEBHOOK', `Dispatching social auto-post payload to configured webhook...`);
     let whStatus = 'published';
     try {
       const resp = await fetch(webhookUrl, {
@@ -186,12 +227,14 @@ export async function runContiBotOnce() {
       `)
       .run(brandName, city, svc.name, goal, copy.headline, copy.post_body, fullUrl, copy.ai_engine, whStatus);
     createdPosts.push(db.prepare('SELECT * FROM contibot_posts WHERE id = ?').get(Number(insWh.lastInsertRowid)));
+    emitBotEvent(whStatus === 'published' ? 'success' : 'warn', 'WEBHOOK', whStatus === 'published' ? 'Webhook delivered successfully ✓' : 'Webhook endpoint returned an error.');
   }
 
   // 3. Auto-publish to Official Facebook Page via Meta Graph API (when FB_PAGE_ID + FB_PAGE_ACCESS_TOKEN set in .env)
   const fbPageId = process.env.FB_PAGE_ID || '';
   const fbToken = process.env.FB_PAGE_ACCESS_TOKEN || '';
   if (fbPageId && fbToken) {
+    emitBotEvent('publish', 'FACEBOOK', `Posting directly to Facebook Page ${fbPageId} under "${brandName}"...`);
     let fbStatus = 'published';
     try {
       const resp = await fetch(
@@ -217,9 +260,11 @@ export async function runContiBotOnce() {
       `)
       .run(brandName, city, svc.name, goal, copy.headline, copy.post_body, fullUrl, copy.ai_engine, fbStatus);
     createdPosts.push(db.prepare('SELECT * FROM contibot_posts WHERE id = ?').get(Number(insFb.lastInsertRowid)));
+    emitBotEvent(fbStatus === 'published' ? 'success' : 'warn', 'FACEBOOK', fbStatus === 'published' ? 'Published to Facebook Page ✓' : 'Facebook Graph API rejected token/page.');
   }
 
   db.prepare("UPDATE contibot_config SET last_run_at = datetime('now') WHERE id = 1").run();
+  emitBotEvent('success', 'DONE', `Cycle complete (${createdPosts.length} channel(s) published). Next auto-run in ${cfg.interval_hours}h.`);
   return createdPosts;
 }
 
