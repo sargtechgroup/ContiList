@@ -247,6 +247,31 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
             </>
           )}
 
+          {mode === 'signup' && (
+            <label className="flex items-start gap-2.5 text-xs text-slate-600 cursor-pointer pt-1">
+              <input type="checkbox" required className="mt-0.5 rounded border-slate-300" />
+              <span>
+                I agree to ContiList's{' '}
+                <Link to="/terms" className="text-blue-600 font-semibold hover:underline">
+                  Terms & Conditions
+                </Link>
+                ,{' '}
+                <Link to="/privacy" className="text-blue-600 font-semibold hover:underline">
+                  Privacy Policy
+                </Link>
+                {role === 'pro' && (
+                  <>
+                    , and{' '}
+                    <Link to="/pro-policy" className="text-blue-600 font-semibold hover:underline">
+                      Pro Code & Credit Refund Policy
+                    </Link>
+                  </>
+                )}
+                .
+              </span>
+            </label>
+          )}
+
           <button
             type="submit"
             disabled={loading}

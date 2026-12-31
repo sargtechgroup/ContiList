@@ -447,7 +447,19 @@ export function RequestQuotePage() {
               </div>
             </div>
 
-            <div className="mt-8 flex items-center justify-between">
+            <p className="text-[11px] text-slate-500 mt-4">
+              By submitting, you agree to our{' '}
+              <Link to="/terms" className="text-blue-600 hover:underline">
+                Terms & Conditions
+              </Link>{' '}
+              and{' '}
+              <Link to="/privacy" className="text-blue-600 hover:underline">
+                Privacy Policy
+              </Link>
+              . Your contact details stay masked until a verified pro quotes.
+            </p>
+
+            <div className="mt-6 flex items-center justify-between">
               <button
                 type="button"
                 onClick={() => setStep(1)}
@@ -699,7 +711,19 @@ export function RequestQuotePage() {
               </div>
             </div>
 
-            <div className="mt-8 flex items-center justify-between">
+            <p className="text-[11px] text-slate-500 mt-4">
+              By submitting, you agree to our{' '}
+              <Link to="/terms" className="text-blue-600 hover:underline">
+                Terms & Conditions
+              </Link>{' '}
+              and{' '}
+              <Link to="/privacy" className="text-blue-600 hover:underline">
+                Privacy Policy
+              </Link>
+              . Your contact details stay masked until a verified pro quotes.
+            </p>
+
+            <div className="mt-6 flex items-center justify-between">
               <button
                 type="button"
                 onClick={() => setStep(2)}
@@ -780,7 +804,19 @@ export function RequestQuotePage() {
               </div>
             </div>
 
-            <div className="mt-8 flex items-center justify-between">
+            <p className="text-[11px] text-slate-500 mt-4">
+              By submitting, you agree to our{' '}
+              <Link to="/terms" className="text-blue-600 hover:underline">
+                Terms & Conditions
+              </Link>{' '}
+              and{' '}
+              <Link to="/privacy" className="text-blue-600 hover:underline">
+                Privacy Policy
+              </Link>
+              . Your contact details stay masked until a verified pro quotes.
+            </p>
+
+            <div className="mt-6 flex items-center justify-between">
               <button
                 type="button"
                 onClick={() => setStep(3)}

@@ -11,8 +11,10 @@ import {
   X,
   Coins,
   BarChart3,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { api } from '../lib/api';
+import { downloadExcelWorkbook } from '../lib/excelExport';
 import type { ProFinancialsResponse } from '../types';
 
 function money(val: number) {
@@ -128,6 +130,91 @@ export function ProFinancialsTab({
     URL.revokeObjectURL(url);
   };
 
+  const handleExportExcel = () => {
+    const dateStr = new Date().toISOString().slice(0, 10);
+    const safeBiz = businessName.replace(/[^a-z0-9]+/gi, '-');
+
+    const summaryRows: (string | number)[][] = [
+      ['Metric', 'Value'],
+      ['Business Name', businessName],
+      ['Report Date', dateStr],
+      ['Gross Revenue — Accepted (USD)', summary.acceptedRevenue],
+      ['Completed Revenue (USD)', summary.completedRevenue],
+      ['In-Progress Hired Revenue (USD)', summary.inProgressRevenue],
+      ['Pending Pipeline Value (USD)', summary.pendingValue],
+      ['Declined Quote Value (USD)', summary.declinedValue],
+      ['Total Lead Spend (USD)', summary.totalLeadSpendUsd],
+      ['Net Profit After Lead Spend (USD)', summary.netProfitUsd],
+      ['ROI Multiple', summary.roiMultiple],
+      ['Accepted Quotes', summary.acceptedCount],
+      ['Pending Quotes', summary.pendingCount],
+      ['Declined Quotes', summary.declinedCount],
+      ['Win Rate (%)', summary.winRatePct],
+      ['Average Job Value (USD)', summary.avgJobValue],
+      ['Cost Per Hire (USD)', summary.costPerHire],
+      ['Credits Used', summary.totalCreditsUsed],
+      ['Current Credit Balance', summary.currentCredits],
+      ['Credit Rate (USD/Credit)', summary.pricePerCreditUsd],
+    ];
+
+    const monthlyRows: (string | number)[][] = [
+      ['Month', 'Accepted Jobs', 'Declined Jobs', 'Pending', 'Gross Revenue (USD)', 'Declined Value (USD)', 'Lead Spend (USD)', 'Net Profit (USD)'],
+      ...monthly.map((m) => [
+        m.month,
+        m.acceptedCount,
+        m.declinedCount,
+        m.pendingCount,
+        m.revenue,
+        m.declinedValue,
+        m.leadSpend,
+        m.netProfit,
+      ]),
+    ];
+
+    const ledgerRows: (string | number)[][] = [
+      [
+        'Date',
+        'Quote ID',
+        'Project Title',
+        'Service',
+        'Location',
+        'Customer',
+        'Quote Status',
+        'Job Status',
+        'Quoted Estimate',
+        'Billed / Job Value (USD)',
+        'Credits Spent',
+        'Lead Cost (USD)',
+        'Net Impact (USD)',
+        'Decline Reason',
+        'Customer Counter Price',
+      ],
+      ...ledger.map((r) => [
+        r.created_at,
+        r.id,
+        r.request_title,
+        r.service_name,
+        r.request_location,
+        r.customer_name,
+        r.status,
+        r.request_status,
+        r.price_estimate,
+        r.parsed_amount,
+        r.credit_cost,
+        r.lead_cost_usd,
+        r.status === 'accepted' ? r.net_profit_usd : -r.lead_cost_usd,
+        r.decline_reason,
+        r.counter_price,
+      ]),
+    ];
+
+    downloadExcelWorkbook(`ContiList-Financials-${safeBiz}-${dateStr}.xlsx`, [
+      { name: 'Financial Summary', rows: summaryRows },
+      { name: 'Monthly P&L', rows: monthlyRows },
+      { name: 'Quote & Revenue Ledger', rows: ledgerRows },
+    ]);
+  };
+
   return (
     <div className="space-y-6">
       {/* Header Row */}
@@ -142,13 +229,22 @@ export function ProFinancialsTab({
             spend ($2.50/credit), and net profit for accounting & taxes.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={handleExportCsv}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer shrink-0"
-        >
-          <Download className="w-4 h-4" /> Export CSV for Accounting
-        </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={handleExportExcel}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
+          >
+            <FileSpreadsheet className="w-4 h-4" /> Export Excel (.xlsx)
+          </button>
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer"
+          >
+            <Download className="w-4 h-4" /> Export CSV
+          </button>
+        </div>
       </div>
 
       {/* Top 4 KPI Cards */}

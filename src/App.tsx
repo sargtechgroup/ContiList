@@ -9,6 +9,7 @@ import { AuthPage } from './pages/AuthPage';
 import { CustomerDashboardPage } from './pages/CustomerDashboardPage';
 import { ProDashboardPage } from './pages/ProDashboardPage';
 import { MessagesPage } from './pages/MessagesPage';
+import { LegalPage } from './pages/LegalPage';
 
 export function App() {
   return (
@@ -27,6 +28,11 @@ export function App() {
               <Route path="/dashboard" element={<CustomerDashboardPage />} />
               <Route path="/pro" element={<ProDashboardPage />} />
               <Route path="/messages" element={<MessagesPage />} />
+              <Route path="/terms" element={<LegalPage doc="terms" />} />
+              <Route path="/privacy" element={<LegalPage doc="privacy" />} />
+              <Route path="/cookies" element={<LegalPage doc="cookies" />} />
+              <Route path="/pro-policy" element={<LegalPage doc="pro-policy" />} />
+              <Route path="/safety" element={<LegalPage doc="safety" />} />
             </Routes>
           </main>
           <Footer />

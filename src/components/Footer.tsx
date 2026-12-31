@@ -69,12 +69,25 @@ export function Footer() {
 
         <div className="border-t border-slate-800/80 mt-12 pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
           <div>© {new Date().getFullYear()} ContiList.com. All rights reserved.</div>
-          <div className="flex items-center gap-4">
-            <span className="inline-flex items-center gap-1">
-              <Lock className="w-3.5 h-3.5" /> Secure Local Marketplace
+          <div className="flex flex-wrap items-center justify-center gap-4">
+            <span className="inline-flex items-center gap-1 text-slate-400">
+              <Lock className="w-3.5 h-3.5" /> Secure Canada & USA Marketplace
             </span>
-            <span>Terms</span>
-            <span>Privacy</span>
+            <Link to="/terms" className="hover:text-white transition-colors">
+              Terms & Conditions
+            </Link>
+            <Link to="/privacy" className="hover:text-white transition-colors">
+              Privacy Policy
+            </Link>
+            <Link to="/cookies" className="hover:text-white transition-colors">
+              Cookies
+            </Link>
+            <Link to="/pro-policy" className="hover:text-white transition-colors">
+              Pro Code & Refunds
+            </Link>
+            <Link to="/safety" className="hover:text-white transition-colors">
+              Trust & Safety
+            </Link>
           </div>
         </div>
       </div>
