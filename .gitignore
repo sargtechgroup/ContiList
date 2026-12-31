@@ -4,5 +4,6 @@ server/*.db
 server/*.db-shm
 server/*.db-wal
 server/uploads/
+server/private_docs/
 .env
 .DS_Store

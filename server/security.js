@@ -1,0 +1,124 @@
+// Security middleware: HTTP headers, sliding-window rate limiting, magic-byte image validation, URL & length sanitization
+
+export function securityHeaders(req, res, next) {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), payment=(), usb=()');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  if (req.secure || req.headers['x-forwarded-proto'] === 'https') {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+  res.setHeader(
+    'Content-Security-Policy',
+    [
+      "default-src 'self'",
+      "script-src 'self' 'unsafe-inline'",
+      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+      "font-src 'self' https://fonts.gstatic.com data:",
+      "img-src 'self' data: blob: https://images.unsplash.com https://*.unsplash.com",
+      "connect-src 'self'",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "frame-ancestors 'none'",
+    ].join('; ')
+  );
+  next();
+}
+
+export function createRateLimiter({ windowMs, max, message }) {
+  const hits = new Map();
+
+  // Periodic cleanup to prevent memory growth
+  const cleanup = setInterval(() => {
+    const now = Date.now();
+    for (const [key, timestamps] of hits.entries()) {
+      const fresh = timestamps.filter((t) => now - t < windowMs);
+      if (fresh.length === 0) hits.delete(key);
+      else hits.set(key, fresh);
+    }
+  }, Math.max(windowMs, 60_000));
+  if (cleanup.unref) cleanup.unref();
+
+  return (req, res, next) => {
+    const ip =
+      String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown')
+        .split(',')[0]
+        .trim();
+    const now = Date.now();
+    const list = (hits.get(ip) || []).filter((t) => now - t < windowMs);
+    if (list.length >= max) {
+      res.setHeader('Retry-After', String(Math.ceil(windowMs / 1000)));
+      return res.status(429).json({ error: message || 'Too many requests. Please slow down.' });
+    }
+    list.push(now);
+    hits.set(ip, list);
+    next();
+  };
+}
+
+// Verify actual binary magic bytes of uploaded images (blocks disguised HTML/SVG/scripts)
+export function detectImageMagicBytes(buffer) {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 12) return null;
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (
+    buffer[0] === 0x89 &&
+    buffer[1] === 0x50 &&
+    buffer[2] === 0x4e &&
+    buffer[3] === 0x47
+  ) {
+    return 'png';
+  }
+  // JPEG: FF D8 FF
+  if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
+    return 'jpg';
+  }
+  // GIF: GIF87a or GIF89a
+  if (
+    buffer[0] === 0x47 &&
+    buffer[1] === 0x49 &&
+    buffer[2] === 0x46 &&
+    buffer[3] === 0x38
+  ) {
+    return 'gif';
+  }
+  // WEBP: RIFF....WEBP
+  if (
+    buffer[0] === 0x52 &&
+    buffer[1] === 0x49 &&
+    buffer[2] === 0x46 &&
+    buffer[3] === 0x46 &&
+    buffer[8] === 0x57 &&
+    buffer[9] === 0x45 &&
+    buffer[10] === 0x42 &&
+    buffer[11] === 0x50
+  ) {
+    return 'webp';
+  }
+  return null;
+}
+
+export function sanitizeHttpUrl(raw = '') {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  try {
+    const parsed = new URL(s.startsWith('http://') || s.startsWith('https://') ? s : `https://${s}`);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '';
+    return parsed.toString().slice(0, 500);
+  } catch {
+    return '';
+  }
+}
+
+export function clampText(raw = '', maxLen = 500) {
+  return String(raw || '').trim().slice(0, maxLen);
+}
+
+export function validatePasswordStrength(password = '') {
+  const s = String(password);
+  if (s.length < 8) return 'Password must be at least 8 characters long.';
+  if (!/[a-zA-Z]/.test(s) || !/[0-9]/.test(s)) {
+    return 'Password must include at least one letter and one number.';
+  }
+  return null;
+}

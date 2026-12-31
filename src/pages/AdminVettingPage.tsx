@@ -19,7 +19,7 @@ import {
   Ban,
   RotateCcw,
 } from 'lucide-react';
-import { api } from '../lib/api';
+import { api, getToken } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import type { DealItem, ProProfile } from '../types';
 
@@ -189,6 +189,14 @@ export function AdminVettingPage() {
       </div>
     );
   }
+
+  const privateDocHref = (url?: string) => {
+    if (!url) return '#';
+    if (url.startsWith('/api/admin/docs/')) {
+      return `${url}?token=${encodeURIComponent(getToken() || '')}`;
+    }
+    return url;
+  };
 
   const handleDecision = async (proId: number, status: 'verified' | 'rejected' | 'pending') => {
     setBanner('');
@@ -444,7 +452,7 @@ export function AdminVettingPage() {
                       <div className="flex flex-wrap items-center gap-3 pt-1 text-xs">
                         {pro.id_doc_url ? (
                           <a
-                            href={pro.id_doc_url}
+                            href={privateDocHref(pro.id_doc_url)}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 font-semibold text-amber-800 hover:bg-amber-100"
@@ -459,7 +467,7 @@ export function AdminVettingPage() {
                         ) : null}
                         {pro.vetting_doc_url && (
                           <a
-                            href={pro.vetting_doc_url}
+                            href={privateDocHref(pro.vetting_doc_url)}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1 font-semibold text-blue-600 hover:underline"
@@ -469,7 +477,7 @@ export function AdminVettingPage() {
                         )}
                         {pro.insurance_doc_url && (
                           <a
-                            href={pro.insurance_doc_url}
+                            href={privateDocHref(pro.insurance_doc_url)}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1 font-semibold text-blue-600 hover:underline"

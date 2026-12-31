@@ -6,8 +6,16 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
 import { db, initDb } from './db.js';
-import { signToken, authMiddleware, adminMiddleware, optionalAuth } from './auth.js';
+import { signToken, verifyToken, authMiddleware, adminMiddleware, optionalAuth } from './auth.js';
 import { searchLocationsNA, reverseGeocodeNA, detectLocationByIp } from './locations.js';
+import {
+  securityHeaders,
+  createRateLimiter,
+  detectImageMagicBytes,
+  sanitizeHttpUrl,
+  clampText,
+  validatePasswordStrength,
+} from './security.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 initDb();
@@ -42,23 +50,77 @@ function maskPhone(phone = '') {
 }
 
 const app = express();
-app.use(cors());
-app.use(express.json({ limit: '25mb' }));
+app.disable('x-powered-by');
+app.use(securityHeaders);
 
+const allowedOrigins = (process.env.ALLOWED_ORIGINS || '')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
+app.use(
+  cors({
+    origin: allowedOrigins.length > 0 ? allowedOrigins : true,
+    credentials: true,
+  })
+);
+app.use(express.json({ limit: '15mb' }));
+
+// Rate limiters
+const authLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 15,
+  message: 'Too many authentication attempts. Please wait 15 minutes and try again.',
+});
+const apiLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 240,
+  message: 'Rate limit exceeded. Please slow down.',
+});
+app.use('/api', apiLimiter);
+app.use('/api/auth/login', authLimiter);
+app.use('/api/auth/register', authLimiter);
+
+// Public media uploads (served with nosniff & sandboxed CSP)
 const uploadsDir = path.join(__dirname, 'uploads');
 fs.mkdirSync(uploadsDir, { recursive: true });
-app.use('/uploads', express.static(uploadsDir));
+app.use(
+  '/uploads',
+  (_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'; style-src 'none'; script-src 'none'");
+    next();
+  },
+  express.static(uploadsDir)
+);
 
-function saveBase64Image(imageData, prefix = 'img') {
+// Private verification document vault (NEVER exposed via static hosting)
+const privateDocsDir = path.join(__dirname, 'private_docs');
+fs.mkdirSync(privateDocsDir, { recursive: true });
+
+function saveBase64Image(imageData, prefix = 'img', isPrivateDoc = false) {
   if (!imageData || typeof imageData !== 'string') return null;
   const match = imageData.match(/^data:image\/(png|jpeg|jpg|webp|gif);base64,(.+)$/i);
   if (!match) return null;
-  const ext = match[1].toLowerCase() === 'jpeg' ? 'jpg' : match[1].toLowerCase();
   const buffer = Buffer.from(match[2], 'base64');
   if (buffer.length > 6 * 1024 * 1024) return null;
-  const filename = `${prefix}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.${ext}`;
-  fs.writeFileSync(path.join(uploadsDir, filename), buffer);
-  return `/uploads/${filename}`;
+  // Verify actual binary magic bytes (prevents disguised HTML/SVG/JS uploads)
+  const verifiedExt = detectImageMagicBytes(buffer);
+  if (!verifiedExt) return null;
+  const safePrefix = String(prefix).replace(/[^a-z0-9_-]/gi, '').slice(0, 24) || 'img';
+  const filename = `${safePrefix}-${Date.now()}-${crypto.randomBytes(6).toString('hex')}.${verifiedExt}`;
+  const targetDir = isPrivateDoc ? privateDocsDir : uploadsDir;
+  fs.writeFileSync(path.join(targetDir, filename), buffer);
+  return isPrivateDoc ? `/api/admin/docs/${filename}` : `/uploads/${filename}`;
+}
+
+function logAdminAudit(adminUserId, action, target = '', details = '') {
+  try {
+    db.prepare(
+      'INSERT INTO admin_audit_logs (admin_user_id, action, target, details) VALUES (?, ?, ?, ?)'
+    ).run(adminUserId, action, String(target), String(details).slice(0, 500));
+  } catch {
+    // ignore audit log errors
+  }
 }
 
 function parseJsonSafe(str, fallback = []) {
@@ -167,10 +229,14 @@ app.post('/api/auth/register', (req, res) => {
   if (!name || !email || !password) {
     return res.status(400).json({ error: 'Name, email, and password are required.' });
   }
+  const pwdErr = validatePasswordStrength(password);
+  if (pwdErr) {
+    return res.status(400).json({ error: pwdErr });
+  }
   if (!['customer', 'pro'].includes(role)) {
     return res.status(400).json({ error: 'Invalid role.' });
   }
-  const normalizedEmail = String(email).trim().toLowerCase();
+  const normalizedEmail = String(email).trim().toLowerCase().slice(0, 160);
   const existing = db.prepare('SELECT id FROM users WHERE email = ?').get(normalizedEmail);
   if (existing) {
     return res.status(409).json({ error: 'An account with this email already exists.' });
@@ -178,24 +244,24 @@ app.post('/api/auth/register', (req, res) => {
 
   const colors = ['#2563eb', '#4f46e5', '#059669', '#0284c7', '#7c3aed', '#ea580c', '#db2777'];
   const avatarColor = colors[Math.floor(Math.random() * colors.length)];
-  const passwordHash = bcrypt.hashSync(String(password), 8);
+  const passwordHash = bcrypt.hashSync(String(password), 10);
   const newUuid = crypto.randomUUID();
 
   const uRes = db
     .prepare('INSERT INTO users (uuid, name, email, password_hash, role, phone, location, avatar_color) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-    .run(newUuid, name.trim(), normalizedEmail, passwordHash, role, phone.trim(), location.trim(), avatarColor);
+    .run(newUuid, clampText(name, 100), normalizedEmail, passwordHash, role, clampText(phone, 40), clampText(location, 160), avatarColor);
 
   const userId = Number(uRes.lastInsertRowid);
 
   if (role === 'pro') {
-    const bizName = (business_name || `${name.trim()} Services`).trim();
+    const bizName = clampText(business_name || `${name.trim()} Services`, 120);
     const resolvedCats =
       Array.isArray(categories) && categories.length > 0
         ? categories
         : [category || 'home-garden'];
     const resolvedServices = Array.isArray(services) ? services : [];
-    const cleanWebsite = String(website || '').trim();
-    const savedDocUrl = vettingDocData ? saveBase64Image(vettingDocData, `vetting-${userId}`) || '' : '';
+    const cleanWebsite = sanitizeHttpUrl(website);
+    const savedDocUrl = vettingDocData ? saveBase64Image(vettingDocData, `vetting-${userId}`, true) || '' : '';
 
     // Build automatic highlights from metrics/vetting
     const highlights = [];
@@ -323,8 +389,8 @@ app.get('/api/services', (req, res) => {
   res.json(list);
 });
 
-// --- PROFESSIONALS DIRECTORY ---
-app.get('/api/pros', (req, res) => {
+// --- PROFESSIONALS DIRECTORY (ADMIN-ONLY TO PREVENT PUBLIC SCRAPING) ---
+app.get('/api/pros', adminMiddleware, (req, res) => {
   const { category = '', service = '', q = '', location = '', top = '' } = req.query;
   const rows = db
     .prepare(`
@@ -368,10 +434,15 @@ app.get('/api/pros', (req, res) => {
 app.get('/api/pros/:id', (req, res) => {
   const proRow = db
     .prepare(`
-      SELECT p.*, u.name as owner_name, u.avatar_color, u.phone as owner_phone
+      SELECT p.id, p.business_name, p.tagline, p.bio, p.website, p.location,
+             p.service_radius_miles, p.categories_json, p.services_json, p.starting_price,
+             p.years_experience, p.crew_size, p.emergency_service, p.free_estimates,
+             p.response_time, p.verified, p.top_pro, p.priority_plan, p.hires_count,
+             p.rating, p.reviews_count, p.highlights_json, p.suspended,
+             u.avatar_color
       FROM pro_profiles p
       JOIN users u ON u.id = p.user_id
-      WHERE p.id = ?
+      WHERE p.id = ? AND p.suspended = 0
     `)
     .get(Number(req.params.id));
 
@@ -379,16 +450,18 @@ app.get('/api/pros/:id', (req, res) => {
 
   const reviews = db
     .prepare(`
-      SELECT r.*, u.name as customer_name, u.avatar_color as customer_color
+      SELECT r.id, r.pro_id, r.rating, r.title, r.comment, r.service_name, r.created_at,
+             u.name as customer_name, u.avatar_color as customer_color
       FROM reviews r
       JOIN users u ON u.id = r.customer_id
       WHERE r.pro_id = ?
       ORDER BY r.created_at DESC, r.id DESC
     `)
-    .all(proRow.id);
+    .all(proRow.id)
+    .map((r) => ({ ...r, customer_name: maskName(r.customer_name) }));
 
   const photos = db
-    .prepare('SELECT * FROM pro_photos WHERE pro_id = ? ORDER BY id DESC')
+    .prepare('SELECT id, pro_id, image_url, title, caption, category_tag, created_at FROM pro_photos WHERE pro_id = ? ORDER BY id DESC')
     .all(proRow.id);
 
   res.json({
@@ -418,20 +491,17 @@ app.post('/api/pros/me/photos', authMiddleware, (req, res) => {
   let finalUrl = '';
 
   if (imageData && typeof imageData === 'string') {
-    const match = imageData.match(/^data:image\/(png|jpeg|jpg|webp|gif);base64,(.+)$/i);
-    if (!match) {
-      return res.status(400).json({ error: 'Invalid image format. Please upload PNG, JPG, WEBP, or GIF.' });
+    const saved = saveBase64Image(imageData, `pro-${pro.id}`, false);
+    if (!saved) {
+      return res.status(400).json({ error: 'Invalid or oversized image. Please upload a valid PNG, JPG, WEBP, or GIF under 6MB.' });
     }
-    const ext = match[1].toLowerCase() === 'jpeg' ? 'jpg' : match[1].toLowerCase();
-    const buffer = Buffer.from(match[2], 'base64');
-    if (buffer.length > 6 * 1024 * 1024) {
-      return res.status(413).json({ error: 'Image is too large. Max size is 6MB.' });
+    finalUrl = saved;
+  } else if (imageUrl && typeof imageUrl === 'string') {
+    const safe = sanitizeHttpUrl(imageUrl);
+    if (!safe) {
+      return res.status(400).json({ error: 'Please provide a valid https:// image URL.' });
     }
-    const filename = `pro-${pro.id}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.${ext}`;
-    fs.writeFileSync(path.join(uploadsDir, filename), buffer);
-    finalUrl = `/uploads/${filename}`;
-  } else if (imageUrl && typeof imageUrl === 'string' && /^https?:\/\//i.test(imageUrl.trim())) {
-    finalUrl = imageUrl.trim();
+    finalUrl = safe;
   } else {
     return res.status(400).json({ error: 'Please upload an image file or provide a valid https:// image URL.' });
   }
@@ -708,7 +778,7 @@ app.put('/api/pros/me', authMiddleware, (req, res) => {
 
   let docUrl = current.vetting_doc_url || '';
   if (vettingDocData && typeof vettingDocData === 'string' && vettingDocData.startsWith('data:image/')) {
-    docUrl = saveBase64Image(vettingDocData, `vetting-${req.user.id}`) || docUrl;
+    docUrl = saveBase64Image(vettingDocData, `vetting-${req.user.id}`, true) || docUrl;
   }
 
   db.prepare(`
@@ -775,13 +845,13 @@ app.post('/api/pros/me/verification', authMiddleware, (req, res) => {
   let insuranceDocUrl = current.insurance_doc_url || '';
 
   if (idDocData && typeof idDocData === 'string' && idDocData.startsWith('data:image/')) {
-    idDocUrl = saveBase64Image(idDocData, `id-${current.id}`) || idDocUrl;
+    idDocUrl = saveBase64Image(idDocData, `id-${current.id}`, true) || idDocUrl;
   }
   if (licenseDocData && typeof licenseDocData === 'string' && licenseDocData.startsWith('data:image/')) {
-    licenseDocUrl = saveBase64Image(licenseDocData, `lic-${current.id}`) || licenseDocUrl;
+    licenseDocUrl = saveBase64Image(licenseDocData, `lic-${current.id}`, true) || licenseDocUrl;
   }
   if (insuranceDocData && typeof insuranceDocData === 'string' && insuranceDocData.startsWith('data:image/')) {
-    insuranceDocUrl = saveBase64Image(insuranceDocData, `ins-${current.id}`) || insuranceDocUrl;
+    insuranceDocUrl = saveBase64Image(insuranceDocData, `ins-${current.id}`, true) || insuranceDocUrl;
   }
 
   db.prepare(`
@@ -802,6 +872,47 @@ app.post('/api/pros/me/verification', authMiddleware, (req, res) => {
   );
 
   res.json({ ok: true, user: getFullUser(req.user.id) });
+});
+
+// --- ADMIN PRIVATE VERIFICATION DOCUMENT VAULT ---
+app.get('/api/admin/docs/:filename', (req, res) => {
+  // Support Bearer header or ?token= for opening private docs in a new tab
+  const token =
+    (req.headers.authorization && req.headers.authorization.startsWith('Bearer ')
+      ? req.headers.authorization.slice(7)
+      : String(req.query.token || '')) || '';
+  if (!token) return res.status(401).json({ error: 'Admin authentication required.' });
+  try {
+    const payload = verifyToken(token);
+    const live = db.prepare('SELECT id, role FROM users WHERE id = ?').get(payload.id);
+    if (!live || live.role !== 'admin') {
+      return res.status(403).json({ error: 'Admin access required.' });
+    }
+  } catch {
+    return res.status(401).json({ error: 'Invalid token.' });
+  }
+
+  const safeName = path.basename(String(req.params.filename || ''));
+  const filePath = path.join(privateDocsDir, safeName);
+  if (!fs.existsSync(filePath)) {
+    return res.status(404).json({ error: 'Document not found or already purged.' });
+  }
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cache-Control', 'no-store');
+  res.sendFile(filePath);
+});
+
+app.get('/api/admin/audit-logs', adminMiddleware, (_req, res) => {
+  const rows = db
+    .prepare(`
+      SELECT a.*, u.email as admin_email
+      FROM admin_audit_logs a
+      JOIN users u ON u.id = a.admin_user_id
+      ORDER BY a.id DESC
+      LIMIT 50
+    `)
+    .all();
+  res.json(rows);
 });
 
 // --- ADMIN PRO VETTING QUEUE ---
@@ -826,11 +937,12 @@ app.patch('/api/admin/pros/:id/vetting', adminMiddleware, (req, res) => {
   const existing = db.prepare('SELECT id, id_doc_url FROM pro_profiles WHERE id = ?').get(proId);
   if (!existing) return res.status(404).json({ error: 'Pro profile not found.' });
 
-  // Permanently delete Government ID photo from disk & DB once verified or rejected
+  // Permanently delete Government ID photo from private vault & DB once verified or rejected
   let purgedId = false;
   if ((status === 'verified' || status === 'rejected') && existing.id_doc_url) {
-    if (existing.id_doc_url.startsWith('/uploads/')) {
-      const idFilePath = path.join(uploadsDir, path.basename(existing.id_doc_url));
+    const baseName = path.basename(existing.id_doc_url);
+    for (const dir of [privateDocsDir, uploadsDir]) {
+      const idFilePath = path.join(dir, baseName);
       if (fs.existsSync(idFilePath)) {
         fs.unlinkSync(idFilePath);
       }
@@ -853,6 +965,13 @@ app.patch('/api/admin/pros/:id/vetting', adminMiddleware, (req, res) => {
     purgedId ? 1 : 0,
     status,
     proId
+  );
+
+  logAdminAudit(
+    req.user.id,
+    `vetting_${status}`,
+    `pro:${proId}`,
+    `status=${status}${purgedId ? ', id_photo_purged=true' : ''}${notes ? `, notes=${notes}` : ''}`
   );
 
   res.json({ ok: true, status, idPhotoPurged: purgedId });
@@ -916,6 +1035,8 @@ app.patch('/api/admin/pros/:id/suspend', adminMiddleware, (req, res) => {
 
   // Automatically pause active Local Deals when a company is suspended
   db.prepare('UPDATE deals SET active = ? WHERE pro_id = ?').run(suspended ? 0 : 1, proId);
+
+  logAdminAudit(req.user.id, suspended ? 'suspend_pro' : 'reinstate_pro', `pro:${proId}`, reason);
 
   res.json({ ok: true, suspended });
 });
@@ -1241,14 +1362,20 @@ app.get('/api/reviews/recent', (_req, res) => {
 });
 
 app.post('/api/pros/:id/reviews', authMiddleware, (req, res) => {
+  if (req.user.role !== 'customer') {
+    return res.status(403).json({ error: 'Only customer accounts can submit reviews.' });
+  }
   const proId = Number(req.params.id);
   const { rating, title, comment, service_name = '' } = req.body || {};
   const numRating = Number(rating);
   if (!numRating || numRating < 1 || numRating > 5 || !title || !comment) {
     return res.status(400).json({ error: 'Rating (1-5), title, and comment are required.' });
   }
-  const pro = db.prepare('SELECT id FROM pro_profiles WHERE id = ?').get(proId);
+  const pro = db.prepare('SELECT id, user_id FROM pro_profiles WHERE id = ?').get(proId);
   if (!pro) return res.status(404).json({ error: 'Professional not found.' });
+  if (pro.user_id === req.user.id) {
+    return res.status(403).json({ error: 'You cannot review your own business.' });
+  }
 
   db.prepare(
     'INSERT INTO reviews (pro_id, customer_id, rating, title, comment, service_name) VALUES (?, ?, ?, ?, ?, ?)'

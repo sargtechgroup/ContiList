@@ -1,4 +1,5 @@
 import jwt from 'jsonwebtoken';
+import { db } from './db.js';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'contilist-local-dev-secret-key-2026';
 
@@ -11,12 +12,12 @@ export function signToken(user) {
       name: user.name,
     },
     JWT_SECRET,
-    { expiresIn: '7d' }
+    { algorithm: 'HS256', expiresIn: '7d' }
   );
 }
 
 export function verifyToken(token) {
-  return jwt.verify(token, JWT_SECRET);
+  return jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] });
 }
 
 export function authMiddleware(req, res, next) {
@@ -26,7 +27,14 @@ export function authMiddleware(req, res, next) {
   }
   try {
     const payload = verifyToken(header.slice(7));
-    req.user = payload;
+    // Re-verify live account & role in DB so deleted/downgraded accounts are rejected immediately
+    const liveUser = db
+      .prepare('SELECT id, email, role, name FROM users WHERE id = ?')
+      .get(payload.id);
+    if (!liveUser) {
+      return res.status(401).json({ error: 'Account no longer exists' });
+    }
+    req.user = liveUser;
     next();
   } catch {
     return res.status(401).json({ error: 'Invalid or expired token' });
