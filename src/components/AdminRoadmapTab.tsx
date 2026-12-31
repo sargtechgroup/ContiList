@@ -91,7 +91,7 @@ export function AdminRoadmapTab() {
           <div className="font-display text-2xl font-extrabold text-slate-900 mt-1">
             ${(totalMonthlyPotential * 12).toLocaleString()}/yr
           </div>
-          <div className="text-[11px] text-slate-500 mt-0.5">Goal: $1,000,000+/year</div>
+          <div className="text-[11px] text-slate-500 mt-0.5">Goal: $5,000,000+/year</div>
         </div>
 
         <div className="bg-white rounded-2xl border border-slate-200 p-5">
@@ -125,6 +125,7 @@ export function AdminRoadmapTab() {
             <option>Phase 1 — Launch</option>
             <option>Phase 2 — Growth</option>
             <option>Phase 3 — Scale</option>
+            <option>Phase 4 — $5M Scale</option>
           </select>
           <select
             value={priority}
@@ -172,7 +173,7 @@ export function AdminRoadmapTab() {
 
       {/* Filter Pills */}
       <div className="flex flex-wrap gap-2">
-        {['all', 'Phase 1 — Launch', 'Phase 2 — Growth', 'Phase 3 — Scale'].map((p) => (
+        {['all', 'Phase 1 — Launch', 'Phase 2 — Growth', 'Phase 3 — Scale', 'Phase 4 — $5M Scale'].map((p) => (
           <button
             key={p}
             type="button"

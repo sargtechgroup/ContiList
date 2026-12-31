@@ -701,30 +701,39 @@ function seedCatalog() {
 }
 
 function seedDefaultRoadmap() {
-  const count = db.prepare('SELECT COUNT(*) as c FROM dev_roadmap_items').get().c;
-  if (count > 0) return;
-
   const items = [
     ['Phase 1 — Launch', 'P0', 'Stripe Checkout + Signed Webhooks', 'Real credit card billing for $50–$500 Credit Packs, $79/$199/$399 Memberships, $99 Annual Badge & Auto-Refill.', 49500, 'planned'],
     ['Phase 1 — Launch', 'P0', 'Transactional Email & SMS (Resend + Twilio)', 'Real email verification, password reset emails, voucher receipts & instant SMS lead alerts to pros.', 15000, 'planned'],
     ['Phase 1 — Launch', 'P0', 'Production Cloud Deploy (Dockerfile + render.yaml)', 'Deploy https://contilist.com with HTTPS, persistent SQLite/uploads disk & connect Android/iOS apps.', 0, 'planned'],
     ['Phase 1 — Launch', 'P1', 'Cloudflare WAF + Turnstile Bot Protection', 'Free DDoS protection, Web Application Firewall & invisible bot protection on signup and quote forms.', 0, 'planned'],
-    ['Phase 2 — Growth', 'P1', 'In-Platform Job Deposits / Escrow (2% Fee)', 'Stripe Connect optional deposit escrow on big jobs ($1K–$20K) earning 2% transaction fee.', 6000, 'planned'],
+    ['Phase 2 — Growth', 'P1', 'In-Platform Job Deposits / Escrow (2% Fee)', 'Stripe Connect optional deposit escrow on big jobs ($1K–$20K) earning 2% transaction fee.', 6000, 'done'],
     ['Phase 2 — Growth', 'P1', 'Mobile Push Notifications (Android FCM + iOS APNs)', 'Instant 1-tap lead unlock push notifications inside the native Android & iOS ContiList apps.', 8000, 'planned'],
-    ['Phase 2 — Growth', 'P2', 'Contitiser Sponsored City Takeovers ($200/mo)', 'Sell 1 exclusive Featured Sponsor slot per trade per city inside the Contitiser spotlight box.', 9500, 'planned'],
-    ['Phase 2 — Growth', 'P2', 'Dynamic SEO XML Sitemap (49 Services × 100 Cities)', 'Auto-generated sitemap.xml so Google indexes all Canada & USA city+service landing pages.', 10000, 'planned'],
-    ['Phase 2 — Growth', 'P2', 'Automated Customer Review Reminders', 'Auto-email/SMS customers 3 days after hiring to collect verified reviews and boost conversions.', 2500, 'planned'],
+    ['Phase 2 — Growth', 'P2', 'Contitiser Sponsored City Takeovers ($200/mo)', 'Sell 1 exclusive Featured Sponsor slot per trade per city inside the Contitiser spotlight box.', 9500, 'done'],
+    ['Phase 2 — Growth', 'P2', 'Dynamic SEO XML Sitemap (49 Services × 100 Cities)', 'Auto-generated sitemap.xml so Google indexes all Canada & USA city+service landing pages.', 10000, 'done'],
+    ['Phase 2 — Growth', 'P2', 'Automated Customer Review Reminders', 'Auto-email/SMS customers 3 days after hiring to collect verified reviews and boost conversions.', 2500, 'done'],
     ['Phase 3 — Scale', 'P2', 'Property Manager Multi-Unit Portal', 'Dedicated dashboard for landlords & condo managers (20–500 units) dispatching repeat trade leads.', 12000, 'planned'],
     ['Phase 3 — Scale', 'P2', 'Auto Fleet & Dealership Bulk Requests', 'Batch detailing, oil, brake & glass requests for dealerships and commercial vehicle fleets.', 6000, 'planned'],
     ['Phase 3 — Scale', 'P2', 'City Partner / Franchise Dashboard (25% Rev-Share)', 'Track pros onboarded by regional city partners and automate 25% commission statements.', 15000, 'planned'],
     ['Phase 3 — Scale', 'P3', 'App Store & Google Play Production Release', 'Publish signed .aab (Google Play) and .ipa (Apple App Store) pointing to https://contilist.com.', 5000, 'planned'],
     ['Phase 3 — Scale', 'P3', 'PostgreSQL + S3/R2 Cloud Storage Migration', 'Scale database & media storage beyond 50,000+ monthly active users.', 0, 'planned'],
+    // Phase 4 — $5M Scale
+    ['Phase 4 — $5M Scale', 'P1', '"ContiList Care" Home & Auto Membership ($19/mo or $199/yr)', 'Consumer membership: $0 escrow fees, priority emergency dispatch, seasonal furnace/AC & auto vouchers (5,000 members = $995K/yr).', 83000, 'planned'],
+    ['Phase 4 — $5M Scale', 'P1', 'Commercial & Facility Maintenance Contracts (B2B Bidding)', 'Plazas, restaurants, offices, warehouses & HOAs posting $10K–$250K annual trade/snow/janitorial contracts (50–100 cr/bid or 3% fee).', 75000, 'planned'],
+    ['Phase 4 — $5M Scale', 'P1', 'AI Missed-Call & SMS Receptionist for Pros ($99–$149/mo)', '24/7 ContiList AI phone number for tradespeople that answers missed calls on job sites, qualifies leads & texts the pro.', 59500, 'planned'],
+    ['Phase 4 — $5M Scale', 'P1', 'Insurance & Storm/Collision Claim Dispatch', 'Water/fire restoration, hail roofing, auto body & windshield claims priced at 25–40 credits or 5% referral fee.', 50000, 'planned'],
+    ['Phase 4 — $5M Scale', 'P2', 'Instant "Book Now" Fixed-Price Services (15%–18% Take Rate)', 'Standardized jobs paid upfront (carpet clean, furnace tune-up, mobile oil change, brakes, lockout) auto-dispatched to nearest verified pro.', 44000, 'planned'],
+    ['Phase 4 — $5M Scale', 'P2', 'Pro Invoicing, Card Payments & Job Financing (BNPL)', 'Branded ContiList invoices + homeowner monthly financing (Affirm/Klarna/Financeit) earning 1% card spread + 1.5% financing referral fee.', 37500, 'planned'],
+    ['Phase 4 — $5M Scale', 'P2', 'ContiList Trade Supply & Parts Rebate Card (2% Kickback)', 'Partner with plumbing, HVAC, lumber & auto-parts wholesalers: pros get 5% off, ContiList earns a 2% volume rebate.', 25000, 'planned'],
+    ['Phase 4 — $5M Scale', 'P1', 'Admin Outbound Pro-Sales CRM (10-City Expansion Engine)', 'Built-in /admin pipeline to import Google Maps pros (5–45 reviews), track calls/SMS/50-credit promos & scale across 10 CA/US metros.', 0, 'planned'],
   ];
 
+  const exists = db.prepare('SELECT id FROM dev_roadmap_items WHERE title = ?');
   const ins = db.prepare(
     'INSERT INTO dev_roadmap_items (phase, priority, title, description, monthly_income_est, status) VALUES (?, ?, ?, ?, ?, ?)'
   );
   for (const row of items) {
-    ins.run(...row);
+    if (!exists.get(row[2])) {
+      ins.run(...row);
+    }
   }
 }
