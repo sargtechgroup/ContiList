@@ -5,6 +5,7 @@ import { api } from '../lib/api';
 
 interface ContitiserAd {
   id: number | string;
+  sponsor_id?: number;
   goal: string;
   badge: string;
   headline: string;
@@ -37,19 +38,29 @@ export function ContitiserBox() {
   const active = ads[index % ads.length];
 
   const handleClick = () => {
-    if (typeof active.id === 'number') {
+    if (active.goal === 'sponsor' && active.sponsor_id) {
+      api(`/api/contitiser/sponsor/${active.sponsor_id}/click`, { method: 'POST' }).catch(() => {});
+    } else if (typeof active.id === 'number') {
       api(`/api/contitiser/${active.id}/click`, { method: 'POST' }).catch(() => {});
     }
   };
 
+  const isSponsor = active.goal === 'sponsor';
+
   return (
     <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8">
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-slate-900 via-blue-950 to-indigo-950 text-white p-6 sm:p-8 shadow-lg border border-slate-800">
+      <div
+        className={`relative overflow-hidden rounded-3xl text-white p-6 sm:p-8 shadow-lg border ${
+          isSponsor
+            ? 'bg-gradient-to-r from-slate-950 via-amber-950 to-slate-900 border-amber-500/40'
+            : 'bg-gradient-to-r from-slate-900 via-blue-950 to-indigo-950 border-slate-800'
+        }`}
+      >
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="space-y-2 max-w-2xl">
             <div className="flex items-center gap-2 flex-wrap">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-extrabold uppercase tracking-wider">
-                <Megaphone className="w-3 h-3" /> Contitiser
+                <Megaphone className="w-3 h-3" /> {isSponsor ? 'Contitiser City Sponsor' : 'Contitiser'}
               </span>
               <span className="text-[11px] font-bold uppercase tracking-wider text-blue-300">
                 {active.badge}

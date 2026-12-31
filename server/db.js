@@ -292,6 +292,49 @@ export function initDb() {
       status TEXT NOT NULL DEFAULT 'planned' CHECK(status IN ('planned', 'in_progress', 'done')),
       created_at TEXT DEFAULT (datetime('now'))
     );
+
+    CREATE TABLE IF NOT EXISTS contitiser_sponsorships (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      pro_id INTEGER NOT NULL REFERENCES pro_profiles(id) ON DELETE CASCADE,
+      service_slug TEXT NOT NULL,
+      service_name TEXT NOT NULL,
+      city TEXT NOT NULL,
+      headline TEXT NOT NULL,
+      tagline TEXT DEFAULT '',
+      monthly_price_usd REAL NOT NULL DEFAULT 200,
+      status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active', 'paused', 'expired')),
+      clicks INTEGER DEFAULT 0,
+      starts_at TEXT DEFAULT (datetime('now')),
+      expires_at TEXT DEFAULT '',
+      created_at TEXT DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS job_deposits (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      quote_id INTEGER NOT NULL REFERENCES quotes(id) ON DELETE CASCADE,
+      request_id INTEGER NOT NULL REFERENCES requests(id) ON DELETE CASCADE,
+      customer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      pro_id INTEGER NOT NULL REFERENCES pro_profiles(id) ON DELETE CASCADE,
+      deposit_amount_usd REAL NOT NULL,
+      platform_fee_usd REAL NOT NULL,
+      pro_payout_usd REAL NOT NULL,
+      status TEXT NOT NULL DEFAULT 'held_in_escrow' CHECK(status IN ('held_in_escrow', 'released', 'refunded')),
+      payment_ref TEXT NOT NULL UNIQUE,
+      notes TEXT DEFAULT '',
+      created_at TEXT DEFAULT (datetime('now')),
+      released_at TEXT DEFAULT ''
+    );
+
+    CREATE TABLE IF NOT EXISTS review_reminders (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      request_id INTEGER NOT NULL REFERENCES requests(id) ON DELETE CASCADE,
+      pro_id INTEGER NOT NULL REFERENCES pro_profiles(id) ON DELETE CASCADE,
+      customer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      channel TEXT NOT NULL DEFAULT 'in_app',
+      sent_at TEXT DEFAULT (datetime('now')),
+      completed INTEGER DEFAULT 0,
+      UNIQUE(request_id, customer_id)
+    );
   `);
 
   // Ensure all real trade services & auto services exist

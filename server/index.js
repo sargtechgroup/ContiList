@@ -16,7 +16,7 @@ import {
   adminMiddleware,
   optionalAuth,
 } from './auth.js';
-import { searchLocationsNA, reverseGeocodeNA, detectLocationByIp } from './locations.js';
+import { NA_CITIES, searchLocationsNA, reverseGeocodeNA, detectLocationByIp } from './locations.js';
 import {
   securityHeaders,
   createRateLimiter,
@@ -39,6 +39,8 @@ scheduleDailyBackups();
 const CREDIT_PRICE_USD = 2.5;
 const MAX_QUOTES_PER_LEAD = 5;
 const PRIORITY_PLAN_PRICE_USD = 79;
+const ESCROW_FEE_RATE = 0.02;
+const SPONSOR_MONTHLY_USD = 200;
 const PRIORITY_EARLY_ACCESS_MS = 5 * 60 * 1000; // 5 minutes early access for Priority Pros
 const MEMBERSHIP_TIERS = {
   priority: { id: 'priority', name: 'Priority', priceUsd: 79, monthlyCredits: 20, earlyMins: 5, freeFeaturedDeals: 1 },
@@ -1252,8 +1254,31 @@ app.post('/api/admin/backups/run', adminMiddleware, (req, res) => {
   res.status(201).json(created);
 });
 
-// --- CONTITISER: AUTOMATED ADVERTISING ENGINE ---
+// --- CONTITISER: AUTOMATED ADVERTISING ENGINE + SPONSORED CITY TAKEOVERS ---
 app.get('/api/contitiser/live', (_req, res) => {
+  const sponsorships = db
+    .prepare(`
+      SELECT s.id, s.service_slug, s.service_name, s.city, s.headline, s.tagline, s.clicks,
+             p.verified as pro_verified, p.rating as pro_rating
+      FROM contitiser_sponsorships s
+      JOIN pro_profiles p ON p.id = s.pro_id
+      WHERE s.status = 'active' AND p.suspended = 0
+      ORDER BY s.id DESC LIMIT 6
+    `)
+    .all()
+    .map((s) => ({
+      id: `sponsor-${s.id}`,
+      sponsor_id: s.id,
+      goal: 'sponsor',
+      badge: `EXCLUSIVE ${s.city.toUpperCase()} ${s.service_name.toUpperCase()} SPONSOR`,
+      headline: s.headline,
+      ad_copy:
+        s.tagline ||
+        `Verified & vetted ${s.service_name} spotlight partner serving ${maskLocationToCity(s.city)} — request a free quote in 60 seconds.`,
+      cta_text: `Get ${s.service_name} Quotes`,
+      cta_url: `/request?service=${encodeURIComponent(s.service_slug)}`,
+    }));
+
   const campaigns = db
     .prepare('SELECT id, name, goal, service_slug, service_name, city, headline, ad_copy, cta_text, cta_url, impressions, clicks FROM contitiser_campaigns WHERE active = 1 ORDER BY id DESC LIMIT 10')
     .all();
@@ -1275,6 +1300,7 @@ app.get('/api/contitiser/live', (_req, res) => {
     }));
 
   const items = [
+    ...sponsorships,
     ...campaigns.map((c) => ({
       id: c.id,
       goal: c.goal,
@@ -1324,6 +1350,110 @@ app.post('/api/contitiser/:id/click', (req, res) => {
   if (!Number.isNaN(id)) {
     db.prepare('UPDATE contitiser_campaigns SET clicks = clicks + 1 WHERE id = ?').run(id);
   }
+  res.json({ ok: true });
+});
+
+app.post('/api/contitiser/sponsor/:id/click', (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isNaN(id)) {
+    db.prepare('UPDATE contitiser_sponsorships SET clicks = clicks + 1 WHERE id = ?').run(id);
+  }
+  res.json({ ok: true });
+});
+
+app.get('/api/pros/me/sponsorships', authMiddleware, (req, res) => {
+  if (req.user.role !== 'pro') return res.status(403).json({ error: 'Pro account required.' });
+  const pro = db.prepare('SELECT id FROM pro_profiles WHERE user_id = ?').get(req.user.id);
+  if (!pro) return res.status(404).json({ error: 'Pro profile not found.' });
+  const rows = db
+    .prepare('SELECT * FROM contitiser_sponsorships WHERE pro_id = ? ORDER BY id DESC')
+    .all(pro.id);
+  res.json(rows);
+});
+
+app.post('/api/pros/sponsorships', authMiddleware, (req, res) => {
+  if (req.user.role !== 'pro') return res.status(403).json({ error: 'Pro account required.' });
+  const pro = db.prepare('SELECT * FROM pro_profiles WHERE user_id = ?').get(req.user.id);
+  if (!pro) return res.status(404).json({ error: 'Pro profile not found.' });
+  if (pro.suspended) return res.status(403).json({ error: 'Suspended accounts cannot purchase sponsorships.' });
+
+  const { service_slug, city, headline, tagline = '' } = req.body || {};
+  const cleanCity = maskLocationToCity(clampText(city || pro.location, 80));
+  const cleanHeadline = clampText(headline, 110);
+  const cleanTagline = clampText(tagline, 200);
+  if (!service_slug || !cleanCity || !cleanHeadline) {
+    return res.status(400).json({ error: 'Service, city, and spotlight headline are required.' });
+  }
+  const leak = detectContactLeak(`${cleanHeadline} ${cleanTagline}`);
+  if (leak) {
+    return res.status(400).json({
+      error: `Sponsor copy cannot contain a ${leak}. All clicks route customers cleanly into ContiList quotes.`,
+    });
+  }
+
+  const svc = db.prepare('SELECT slug, name FROM services WHERE slug = ?').get(String(service_slug));
+  if (!svc) return res.status(404).json({ error: 'Selected service not found.' });
+
+  // Enforce 1 exclusive sponsor per trade per city
+  const conflict = db
+    .prepare("SELECT id FROM contitiser_sponsorships WHERE service_slug = ? AND LOWER(city) = LOWER(?) AND status = 'active'")
+    .get(svc.slug, cleanCity);
+  if (conflict) {
+    return res.status(409).json({
+      error: `The exclusive ${svc.name} sponsorship slot for ${cleanCity} is already claimed. Choose another city or trade.`,
+    });
+  }
+
+  const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const ins = db
+    .prepare(`
+      INSERT INTO contitiser_sponsorships (
+        pro_id, service_slug, service_name, city, headline, tagline, monthly_price_usd, status, expires_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?)
+    `)
+    .run(pro.id, svc.slug, svc.name, cleanCity, cleanHeadline, cleanTagline, SPONSOR_MONTHLY_USD, expiresAt);
+
+  db.prepare(
+    'INSERT INTO credit_transactions (pro_id, credits_delta, amount_usd, description) VALUES (?, 0, ?, ?)'
+  ).run(
+    pro.id,
+    SPONSOR_MONTHLY_USD,
+    `Contitiser Exclusive City Takeover (${svc.name} — ${cleanCity}, $${SPONSOR_MONTHLY_USD}/mo)`
+  );
+
+  const created = db
+    .prepare('SELECT * FROM contitiser_sponsorships WHERE id = ?')
+    .get(Number(ins.lastInsertRowid));
+  res.status(201).json({ sponsorship: created, user: getFullUser(req.user.id) });
+});
+
+app.get('/api/admin/sponsorships', adminMiddleware, (_req, res) => {
+  const rows = db
+    .prepare(`
+      SELECT s.*, p.business_name as pro_business_name, u.email as pro_email
+      FROM contitiser_sponsorships s
+      JOIN pro_profiles p ON p.id = s.pro_id
+      JOIN users u ON u.id = p.user_id
+      ORDER BY s.id DESC
+    `)
+    .all();
+  res.json(rows);
+});
+
+app.patch('/api/admin/sponsorships/:id/toggle', adminMiddleware, (req, res) => {
+  const id = Number(req.params.id);
+  const row = db.prepare('SELECT status FROM contitiser_sponsorships WHERE id = ?').get(id);
+  if (!row) return res.status(404).json({ error: 'Sponsorship not found.' });
+  const nextStatus = row.status === 'active' ? 'paused' : 'active';
+  db.prepare('UPDATE contitiser_sponsorships SET status = ? WHERE id = ?').run(nextStatus, id);
+  logAdminAudit(req.user.id, 'sponsorship_toggle', `sponsorship:${id}`, `status=${nextStatus}`);
+  res.json({ ok: true, status: nextStatus });
+});
+
+app.delete('/api/admin/sponsorships/:id', adminMiddleware, (req, res) => {
+  const id = Number(req.params.id);
+  db.prepare('DELETE FROM contitiser_sponsorships WHERE id = ?').run(id);
+  logAdminAudit(req.user.id, 'sponsorship_delete', `sponsorship:${id}`, '');
   res.json({ ok: true });
 });
 
@@ -1559,6 +1689,12 @@ app.get('/api/admin/overview', adminMiddleware, (_req, res) => {
   const creditRevenueUsd = db
     .prepare('SELECT COALESCE(SUM(amount_usd), 0) as s FROM credit_transactions WHERE credits_delta > 0')
     .get().s;
+  const sponsorshipMrrUsd = db
+    .prepare("SELECT COALESCE(SUM(monthly_price_usd), 0) as s FROM contitiser_sponsorships WHERE status = 'active'")
+    .get().s;
+  const escrowFeeRevenueUsd = db
+    .prepare("SELECT COALESCE(SUM(platform_fee_usd), 0) as s FROM job_deposits WHERE status IN ('held_in_escrow', 'released')")
+    .get().s;
 
   res.json({
     usersCount,
@@ -1569,6 +1705,8 @@ app.get('/api/admin/overview', adminMiddleware, (_req, res) => {
     dealsCount,
     dealClaimsCount,
     creditRevenueUsd: Number(Number(creditRevenueUsd || 0).toFixed(2)),
+    sponsorshipMrrUsd: Number(Number(sponsorshipMrrUsd || 0).toFixed(2)),
+    escrowFeeRevenueUsd: Number(Number(escrowFeeRevenueUsd || 0).toFixed(2)),
   });
 });
 
@@ -2145,7 +2283,7 @@ app.post('/api/pros/:id/reviews', authMiddleware, (req, res) => {
     return res.status(403).json({ error: 'Only customer accounts can submit reviews.' });
   }
   const proId = Number(req.params.id);
-  const { rating, title, comment, service_name = '' } = req.body || {};
+  const { rating, title, comment, service_name = '', request_id = null } = req.body || {};
   const numRating = Number(rating);
   if (!numRating || numRating < 1 || numRating > 5 || !title || !comment) {
     return res.status(400).json({ error: 'Rating (1-5), title, and comment are required.' });
@@ -2163,8 +2301,20 @@ app.post('/api/pros/:id/reviews', authMiddleware, (req, res) => {
   }
 
   db.prepare(
-    'INSERT INTO reviews (pro_id, customer_id, rating, title, comment, service_name) VALUES (?, ?, ?, ?, ?, ?)'
-  ).run(proId, req.user.id, numRating, title.trim(), comment.trim(), service_name.trim());
+    'INSERT INTO reviews (pro_id, customer_id, request_id, rating, title, comment, service_name) VALUES (?, ?, ?, ?, ?, ?, ?)'
+  ).run(proId, req.user.id, request_id ? Number(request_id) : null, numRating, title.trim(), comment.trim(), service_name.trim());
+
+  if (request_id) {
+    db.prepare('UPDATE review_reminders SET completed = 1 WHERE request_id = ? AND customer_id = ?').run(
+      Number(request_id),
+      req.user.id
+    );
+  } else {
+    db.prepare('UPDATE review_reminders SET completed = 1 WHERE pro_id = ? AND customer_id = ?').run(
+      proId,
+      req.user.id
+    );
+  }
 
   db.prepare(`
     UPDATE pro_profiles
@@ -2174,6 +2324,198 @@ app.post('/api/pros/:id/reviews', authMiddleware, (req, res) => {
   `).run(proId, proId, proId);
 
   res.status(201).json({ ok: true });
+});
+
+// --- AUTOMATED CUSTOMER REVIEW REMINDERS ---
+app.get('/api/reviews/pending', authMiddleware, (req, res) => {
+  if (req.user.role !== 'customer') return res.json([]);
+  const rows = db
+    .prepare(`
+      SELECT r.id as request_id, r.title as request_title, r.service_name, r.status as request_status,
+             r.created_at, r.hired_pro_id as pro_id, p.business_name
+      FROM requests r
+      JOIN pro_profiles p ON p.id = r.hired_pro_id
+      WHERE r.customer_id = ?
+        AND r.status IN ('hired', 'completed')
+        AND r.hired_pro_id IS NOT NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM reviews rev
+          WHERE rev.customer_id = r.customer_id AND (rev.request_id = r.id OR rev.pro_id = r.hired_pro_id)
+        )
+      ORDER BY r.id DESC
+    `)
+    .all(req.user.id);
+
+  // Auto-record in-app reminder dispatch
+  const upsertReminder = db.prepare(`
+    INSERT OR IGNORE INTO review_reminders (request_id, pro_id, customer_id, channel, completed)
+    VALUES (?, ?, ?, 'in_app', 0)
+  `);
+  for (const row of rows) {
+    upsertReminder.run(row.request_id, row.pro_id, req.user.id);
+  }
+
+  res.json(rows);
+});
+
+app.post('/api/admin/review-reminders/run', adminMiddleware, (req, res) => {
+  const eligible = db
+    .prepare(`
+      SELECT r.id as request_id, r.hired_pro_id as pro_id, r.customer_id, u.email, r.title
+      FROM requests r
+      JOIN users u ON u.id = r.customer_id
+      WHERE r.status IN ('hired', 'completed')
+        AND r.hired_pro_id IS NOT NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM reviews rev
+          WHERE rev.customer_id = r.customer_id AND (rev.request_id = r.id OR rev.pro_id = r.hired_pro_id)
+        )
+    `)
+    .all();
+
+  const ins = db.prepare(`
+    INSERT OR IGNORE INTO review_reminders (request_id, pro_id, customer_id, channel, completed)
+    VALUES (?, ?, ?, 'email', 0)
+  `);
+  let newlyQueued = 0;
+  for (const e of eligible) {
+    const info = ins.run(e.request_id, e.pro_id, e.customer_id);
+    if (info.changes > 0) newlyQueued += 1;
+  }
+  logAdminAudit(req.user.id, 'run_review_reminders', 'review_reminders', `eligible=${eligible.length}, queued=${newlyQueued}`);
+  res.json({ ok: true, eligibleCount: eligible.length, newlyQueued });
+});
+
+// --- IN-PLATFORM JOB DEPOSITS / ESCROW (2% PLATFORM FEE) ---
+app.get('/api/escrow/mine', authMiddleware, (req, res) => {
+  if (req.user.role === 'customer') {
+    const rows = db
+      .prepare(`
+        SELECT d.*, p.business_name as pro_business_name, r.title as request_title
+        FROM job_deposits d
+        JOIN pro_profiles p ON p.id = d.pro_id
+        JOIN requests r ON r.id = d.request_id
+        WHERE d.customer_id = ?
+        ORDER BY d.id DESC
+      `)
+      .all(req.user.id);
+    return res.json(rows);
+  }
+  if (req.user.role === 'pro') {
+    const pro = db.prepare('SELECT id FROM pro_profiles WHERE user_id = ?').get(req.user.id);
+    if (!pro) return res.json([]);
+    const rows = db
+      .prepare(`
+        SELECT d.*, u.name as customer_name, r.title as request_title
+        FROM job_deposits d
+        JOIN users u ON u.id = d.customer_id
+        JOIN requests r ON r.id = d.request_id
+        WHERE d.pro_id = ?
+        ORDER BY d.id DESC
+      `)
+      .all(pro.id);
+    return res.json(rows);
+  }
+  res.json([]);
+});
+
+app.post('/api/escrow/deposits', authMiddleware, (req, res) => {
+  if (req.user.role !== 'customer') {
+    return res.status(403).json({ error: 'Only customers can initiate a job deposit.' });
+  }
+  const { quote_id, deposit_amount_usd, notes = '' } = req.body || {};
+  const amount = Number(deposit_amount_usd);
+  if (!quote_id || !amount || amount < 50 || amount > 50000) {
+    return res.status(400).json({ error: 'Deposit amount must be between $50 and $50,000.' });
+  }
+
+  const quote = db
+    .prepare(`
+      SELECT q.*, r.customer_id, r.id as req_id, r.title as req_title
+      FROM quotes q
+      JOIN requests r ON r.id = q.request_id
+      WHERE q.id = ?
+    `)
+    .get(Number(quote_id));
+
+  if (!quote) return res.status(404).json({ error: 'Quote not found.' });
+  if (quote.customer_id !== req.user.id) return res.status(403).json({ error: 'Not authorized.' });
+  if (quote.status !== 'accepted') {
+    return res.status(400).json({ error: 'You must hire/accept the quote before placing an escrow deposit.' });
+  }
+
+  const existing = db
+    .prepare("SELECT id FROM job_deposits WHERE quote_id = ? AND status IN ('held_in_escrow', 'released')")
+    .get(quote.id);
+  if (existing) {
+    return res.status(409).json({ error: 'An active or released escrow deposit already exists for this quote.' });
+  }
+
+  const platformFee = Number((amount * ESCROW_FEE_RATE).toFixed(2));
+  const proPayout = Number((amount - platformFee).toFixed(2));
+  const paymentRef = `ESC-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+
+  const ins = db
+    .prepare(`
+      INSERT INTO job_deposits (
+        quote_id, request_id, customer_id, pro_id, deposit_amount_usd, platform_fee_usd, pro_payout_usd, status, payment_ref, notes
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, 'held_in_escrow', ?, ?)
+    `)
+    .run(quote.id, quote.req_id, req.user.id, quote.pro_id, amount, platformFee, proPayout, paymentRef, clampText(notes, 300));
+
+  db.prepare('INSERT INTO messages (quote_id, sender_user_id, body) VALUES (?, ?, ?)').run(
+    quote.id,
+    req.user.id,
+    `Escrow Deposit Funded (${paymentRef}): $${amount.toFixed(2)} held safely in ContiList Escrow (2% protection fee: $${platformFee.toFixed(2)}, net pro payout upon release: $${proPayout.toFixed(2)}).`
+  );
+
+  const created = db.prepare('SELECT * FROM job_deposits WHERE id = ?').get(Number(ins.lastInsertRowid));
+  res.status(201).json({ deposit: created });
+});
+
+app.patch('/api/escrow/deposits/:id/release', authMiddleware, (req, res) => {
+  const id = Number(req.params.id);
+  const dep = db.prepare('SELECT * FROM job_deposits WHERE id = ?').get(id);
+  if (!dep) return res.status(404).json({ error: 'Deposit not found.' });
+  if (dep.customer_id !== req.user.id && req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'Not authorized to release this deposit.' });
+  }
+  if (dep.status !== 'held_in_escrow') {
+    return res.status(400).json({ error: 'Only deposits currently held in escrow can be released.' });
+  }
+
+  db.prepare("UPDATE job_deposits SET status = 'released', released_at = datetime('now') WHERE id = ?").run(id);
+  db.prepare('UPDATE quotes SET final_amount = COALESCE(final_amount, ?) WHERE id = ?').run(
+    dep.deposit_amount_usd,
+    dep.quote_id
+  );
+  db.prepare('INSERT INTO messages (quote_id, sender_user_id, body) VALUES (?, ?, ?)').run(
+    dep.quote_id,
+    req.user.id,
+    `Escrow Deposit Released (${dep.payment_ref}): $${dep.pro_payout_usd.toFixed(2)} released to the professional!`
+  );
+
+  res.json({ ok: true });
+});
+
+app.patch('/api/escrow/deposits/:id/refund', authMiddleware, (req, res) => {
+  const id = Number(req.params.id);
+  const dep = db.prepare('SELECT * FROM job_deposits WHERE id = ?').get(id);
+  if (!dep) return res.status(404).json({ error: 'Deposit not found.' });
+  if (dep.customer_id !== req.user.id && req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'Not authorized.' });
+  }
+  if (dep.status !== 'held_in_escrow') {
+    return res.status(400).json({ error: 'Only deposits held in escrow can be refunded.' });
+  }
+
+  db.prepare("UPDATE job_deposits SET status = 'refunded', released_at = datetime('now') WHERE id = ?").run(id);
+  db.prepare('INSERT INTO messages (quote_id, sender_user_id, body) VALUES (?, ?, ?)').run(
+    dep.quote_id,
+    req.user.id,
+    `Escrow Deposit Refunded (${dep.payment_ref}): $${dep.deposit_amount_usd.toFixed(2)} returned to customer.`
+  );
+  res.json({ ok: true });
 });
 
 // --- SERVICE REQUESTS (CUSTOMER) & LEADS (PRO) ---
@@ -2318,10 +2660,13 @@ app.get('/api/requests/mine', authMiddleware, (req, res) => {
     const quotes = db
       .prepare(`
         SELECT q.*, p.business_name, p.rating, p.reviews_count, p.location as pro_location,
-               p.response_time, p.verified, p.top_pro, u.name as pro_owner_name, u.avatar_color as pro_color
+               p.response_time, p.verified, p.top_pro, u.name as pro_owner_name, u.avatar_color as pro_color,
+               d.id as escrow_id, d.deposit_amount_usd as escrow_amount, d.platform_fee_usd as escrow_fee,
+               d.pro_payout_usd as escrow_payout, d.status as escrow_status, d.payment_ref as escrow_ref
         FROM quotes q
         JOIN pro_profiles p ON p.id = q.pro_id
         JOIN users u ON u.id = p.user_id
+        LEFT JOIN job_deposits d ON d.quote_id = q.id AND d.status != 'refunded'
         WHERE q.request_id = ?
         ORDER BY q.created_at DESC
       `)
@@ -2333,7 +2678,6 @@ app.get('/api/requests/mine', authMiddleware, (req, res) => {
 
     return {
       ...r,
-      location: unlocked ? r.location : maskLocationToCity(r.location),
       answers: parseJsonSafe(r.answers_json, {}),
       quotes,
       photos,
@@ -2591,10 +2935,13 @@ app.get('/api/quotes/mine', authMiddleware, (req, res) => {
   const rows = db
     .prepare(`
       SELECT q.*, r.title as request_title, r.service_name, r.location as request_location,
-             r.budget as request_budget, r.status as request_status, u.name as customer_name
+             r.budget as request_budget, r.status as request_status, u.name as customer_name,
+             d.id as escrow_id, d.deposit_amount_usd as escrow_amount, d.pro_payout_usd as escrow_payout,
+             d.status as escrow_status, d.payment_ref as escrow_ref
       FROM quotes q
       JOIN requests r ON r.id = q.request_id
       JOIN users u ON u.id = r.customer_id
+      LEFT JOIN job_deposits d ON d.quote_id = q.id AND d.status != 'refunded'
       WHERE q.pro_id = ?
       ORDER BY q.created_at DESC, q.id DESC
     `)
@@ -2783,6 +3130,61 @@ app.post('/api/conversations/:quoteId/messages', authMiddleware, (req, res) => {
     .get(Number(resInsert.lastInsertRowid));
 
   res.status(201).json(created);
+});
+
+// --- DYNAMIC SEO XML SITEMAP (ALL SERVICES x 100 CANADA & USA CITIES) & ROBOTS.TXT ---
+app.get('/robots.txt', (_req, res) => {
+  const baseUrl = (process.env.PUBLIC_SITE_URL || 'https://contilist.com').replace(/\/$/, '');
+  res.type('text/plain').send(
+    [
+      'User-agent: *',
+      'Allow: /',
+      'Disallow: /admin',
+      'Disallow: /api/',
+      `Sitemap: ${baseUrl}/sitemap.xml`,
+    ].join('\n')
+  );
+});
+
+app.get('/sitemap.xml', (_req, res) => {
+  const baseUrl = (process.env.PUBLIC_SITE_URL || 'https://contilist.com').replace(/\/$/, '');
+  const today = new Date().toISOString().slice(0, 10);
+  const services = db.prepare('SELECT slug FROM services ORDER BY popular DESC, slug ASC').all();
+
+  const staticPaths = [
+    { path: '/', priority: '1.0', freq: 'daily' },
+    { path: '/request', priority: '0.9', freq: 'daily' },
+    { path: '/deals', priority: '0.9', freq: 'daily' },
+    { path: '/calculator', priority: '0.8', freq: 'weekly' },
+    { path: '/partners', priority: '0.8', freq: 'weekly' },
+    { path: '/signup', priority: '0.7', freq: 'monthly' },
+    { path: '/terms', priority: '0.4', freq: 'monthly' },
+    { path: '/credit-terms', priority: '0.4', freq: 'monthly' },
+    { path: '/privacy', priority: '0.4', freq: 'monthly' },
+    { path: '/safety', priority: '0.5', freq: 'monthly' },
+  ];
+
+  const urls = [];
+  for (const item of staticPaths) {
+    urls.push(
+      `  <url><loc>${baseUrl}${item.path}</loc><lastmod>${today}</lastmod><changefreq>${item.freq}</changefreq><priority>${item.priority}</priority></url>`
+    );
+  }
+
+  for (const svc of services) {
+    for (const c of NA_CITIES) {
+      const citySlug = `${c.city}-${c.region}`
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '');
+      urls.push(
+        `  <url><loc>${baseUrl}/services/${encodeURIComponent(svc.slug)}/${encodeURIComponent(citySlug)}</loc><lastmod>${today}</lastmod><changefreq>weekly</changefreq><priority>0.7</priority></url>`
+      );
+    }
+  }
+
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>`;
+  res.type('application/xml').send(xml);
 });
 
 // --- STATIC PRODUCTION SERVING ---

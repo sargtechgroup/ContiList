@@ -90,6 +90,16 @@ export function ProDashboardPage() {
   const [autoRefillThreshold, setAutoRefillThreshold] = useState(10);
   const [autoRefillPack, setAutoRefillPack] = useState('popular');
 
+  // Contitiser Exclusive City Takeover ($200/mo) state
+  const [mySponsorships, setMySponsorships] = useState<
+    Array<{ id: number; service_name: string; city: string; headline: string; status: string; clicks: number; expires_at: string }>
+  >([]);
+  const [catalogServices, setCatalogServices] = useState<Array<{ slug: string; name: string }>>([]);
+  const [sponsorService, setSponsorService] = useState('plumbing');
+  const [sponsorCity, setSponsorCity] = useState('');
+  const [sponsorHeadline, setSponsorHeadline] = useState('');
+  const [sponsorSubmitting, setSponsorSubmitting] = useState(false);
+
   // Profile form state
   const [bizName, setBizName] = useState('');
   const [tagline, setTagline] = useState('');
@@ -117,8 +127,10 @@ export function ProDashboardPage() {
       api<ProPhoto[]>('/api/pros/me/photos'),
       api<ProFinancialsResponse>('/api/pros/me/financials'),
       api<DealItem[]>('/api/pros/me/deals'),
+      api<Array<{ id: number; service_name: string; city: string; headline: string; status: string; clicks: number; expires_at: string }>>('/api/pros/me/sponsorships').catch(() => []),
+      api<Array<{ slug: string; name: string }>>('/api/services').catch(() => []),
     ])
-      .then(([l, q, pricing, txns, myPhotos, fin, dls]) => {
+      .then(([l, q, pricing, txns, myPhotos, fin, dls, spons, svcs]) => {
         setLeads(l);
         setMyQuotes(q);
         setPacks(pricing.packs);
@@ -126,6 +138,8 @@ export function ProDashboardPage() {
         setPhotos(myPhotos);
         setFinancials(fin);
         setMyDeals(dls);
+        setMySponsorships(Array.isArray(spons) ? spons : []);
+        setCatalogServices(Array.isArray(svcs) ? svcs : []);
       })
       .catch(() => {})
       .finally(() => setLoading(false));
@@ -791,7 +805,7 @@ export function ProDashboardPage() {
                 className="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
               >
                 <div>
-                  <div className="flex items-center gap-2 mb-1">
+                  <div className="flex items-center gap-2 mb-1 flex-wrap">
                     <span className="text-xs font-bold text-blue-600">{q.service_name}</span>
                     <span
                       className={`text-[11px] font-bold uppercase px-2 py-0.5 rounded-full ${
@@ -804,6 +818,16 @@ export function ProDashboardPage() {
                     >
                       {q.status === 'accepted' ? 'Hired!' : q.status}
                     </span>
+                    {q.escrow_status === 'held_in_escrow' && (
+                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800">
+                        Escrow Held: ${Number(q.escrow_amount || 0).toFixed(0)}
+                      </span>
+                    )}
+                    {q.escrow_status === 'released' && (
+                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                        Escrow Paid: ${Number(q.escrow_payout || 0).toFixed(0)}
+                      </span>
+                    )}
                   </div>
                   <h3 className="font-bold text-slate-900">{q.request_title}</h3>
                   <div className="text-xs text-slate-500 mt-0.5">
@@ -1247,6 +1271,107 @@ export function ProDashboardPage() {
                 {pro?.annual_badge_expires ? 'Extend Badge (+1 Year · $99)' : 'Activate Annual Badge ($99/yr)'}
               </button>
             </div>
+          </div>
+
+          {/* Contitiser Exclusive City Takeover ($200/mo) */}
+          <div className="bg-gradient-to-br from-amber-50 via-white to-orange-50 rounded-3xl border border-amber-200 p-6 space-y-4">
+            <div>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-extrabold uppercase tracking-wider mb-1">
+                Exclusive 1-Per-City Slot
+              </span>
+              <h3 className="font-display font-extrabold text-lg text-slate-900">
+                Contitiser Sponsored City Takeover ($200/mo)
+              </h3>
+              <p className="text-xs text-slate-600 mt-0.5">
+                Lock the #1 Featured Sponsor spotlight in the Contitiser box for your trade & city —
+                only <strong>1 pro per trade per city</strong> can claim it.
+              </p>
+            </div>
+
+            {mySponsorships.length > 0 && (
+              <div className="space-y-2">
+                {mySponsorships.map((sp) => (
+                  <div
+                    key={sp.id}
+                    className="p-3 rounded-xl bg-white border border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs"
+                  >
+                    <div>
+                      <strong className="text-slate-900">
+                        {sp.service_name} — {sp.city}
+                      </strong>{' '}
+                      <span className="text-slate-500">({sp.headline})</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold uppercase text-[10px]">
+                        {sp.status}
+                      </span>
+                      <span className="text-slate-500 font-semibold">{sp.clicks} clicks</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setSponsorSubmitting(true);
+                setBannerMsg('');
+                try {
+                  await api('/api/pros/sponsorships', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                      service_slug: sponsorService,
+                      city: sponsorCity || pro?.location || '',
+                      headline: sponsorHeadline,
+                    }),
+                  });
+                  setSponsorHeadline('');
+                  setBannerMsg('Contitiser Exclusive City Takeover is now LIVE in the spotlight box!');
+                  await refreshUser();
+                  loadData();
+                } catch (err) {
+                  setBannerMsg(err instanceof Error ? err.message : 'Could not activate sponsorship.');
+                } finally {
+                  setSponsorSubmitting(false);
+                }
+              }}
+              className="grid grid-cols-1 md:grid-cols-4 gap-3"
+            >
+              <select
+                value={sponsorService}
+                onChange={(e) => setSponsorService(e.target.value)}
+                className="px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-medium"
+              >
+                {catalogServices.map((s) => (
+                  <option key={s.slug} value={s.slug}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="text"
+                value={sponsorCity}
+                onChange={(e) => setSponsorCity(e.target.value)}
+                placeholder={pro?.location || 'City (e.g. Edmonton, AB)'}
+                className="px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-xs"
+              />
+              <input
+                type="text"
+                required
+                value={sponsorHeadline}
+                onChange={(e) => setSponsorHeadline(e.target.value)}
+                placeholder="Spotlight headline (no phone/URL)"
+                className="px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-xs"
+              />
+              <button
+                type="submit"
+                disabled={sponsorSubmitting}
+                className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:opacity-60 text-slate-950 text-xs font-extrabold cursor-pointer"
+              >
+                {sponsorSubmitting ? 'Activating...' : 'Claim City Slot ($200/mo)'}
+              </button>
+            </form>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

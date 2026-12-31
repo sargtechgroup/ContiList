@@ -130,6 +130,12 @@ export interface Quote {
   request_budget?: string;
   request_status?: string;
   customer_name?: string;
+  escrow_id?: number;
+  escrow_amount?: number;
+  escrow_fee?: number;
+  escrow_payout?: number;
+  escrow_status?: 'held_in_escrow' | 'released' | 'refunded';
+  escrow_ref?: string;
 }
 
 export interface RequestPhoto {

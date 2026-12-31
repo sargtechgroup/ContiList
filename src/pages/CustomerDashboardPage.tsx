@@ -16,6 +16,8 @@ import {
   X,
   Camera,
   Copy,
+  Lock,
+  Sparkles,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
@@ -46,12 +48,125 @@ export function CustomerDashboardPage() {
   const [zoomPhotoUrl, setZoomPhotoUrl] = useState<string | null>(null);
   const [copiedUuid, setCopiedUuid] = useState(false);
 
+  // Automated review reminders & inline review modal
+  const [pendingReviews, setPendingReviews] = useState<
+    Array<{
+      request_id: number;
+      request_title: string;
+      service_name: string;
+      pro_id: number;
+      business_name: string;
+    }>
+  >([]);
+  const [reviewingJob, setReviewingJob] = useState<{
+    request_id: number;
+    request_title: string;
+    service_name: string;
+    pro_id: number;
+    business_name: string;
+  } | null>(null);
+  const [revRating, setRevRating] = useState(5);
+  const [revTitle, setRevTitle] = useState('');
+  const [revComment, setRevComment] = useState('');
+  const [revSubmitting, setRevSubmitting] = useState(false);
+
+  // In-Platform Job Deposit / Escrow (2% fee) modal
+  const [escrowQuote, setEscrowQuote] = useState<Quote | null>(null);
+  const [escrowAmount, setEscrowAmount] = useState('');
+  const [escrowNotes, setEscrowNotes] = useState('');
+  const [escrowSubmitting, setEscrowSubmitting] = useState(false);
+
   const loadRequests = () => {
     setLoading(true);
-    api<ServiceRequest[]>('/api/requests/mine')
-      .then(setRequests)
+    Promise.all([
+      api<ServiceRequest[]>('/api/requests/mine'),
+      api<
+        Array<{
+          request_id: number;
+          request_title: string;
+          service_name: string;
+          pro_id: number;
+          business_name: string;
+        }>
+      >('/api/reviews/pending').catch(() => []),
+    ])
+      .then(([reqs, pend]) => {
+        setRequests(reqs);
+        setPendingReviews(Array.isArray(pend) ? pend : []);
+      })
       .catch(() => setRequests([]))
       .finally(() => setLoading(false));
+  };
+
+  const handleReviewSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reviewingJob) return;
+    setRevSubmitting(true);
+    setActionMsg('');
+    try {
+      await api(`/api/pros/${reviewingJob.pro_id}/reviews`, {
+        method: 'POST',
+        body: JSON.stringify({
+          rating: revRating,
+          title: revTitle,
+          comment: revComment,
+          service_name: reviewingJob.service_name,
+          request_id: reviewingJob.request_id,
+        }),
+      });
+      setReviewingJob(null);
+      setRevTitle('');
+      setRevComment('');
+      setRevRating(5);
+      setActionMsg('Thank you! Your verified review has been published.');
+      loadRequests();
+    } catch (err) {
+      setActionMsg(err instanceof Error ? err.message : 'Could not submit review.');
+    } finally {
+      setRevSubmitting(false);
+    }
+  };
+
+  const handleFundEscrow = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!escrowQuote) return;
+    setEscrowSubmitting(true);
+    setActionMsg('');
+    try {
+      const res = await api<{ deposit: { payment_ref: string; deposit_amount_usd: number; platform_fee_usd: number } }>(
+        '/api/escrow/deposits',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            quote_id: escrowQuote.id,
+            deposit_amount_usd: Number(escrowAmount),
+            notes: escrowNotes,
+          }),
+        }
+      );
+      setEscrowQuote(null);
+      setEscrowAmount('');
+      setEscrowNotes('');
+      setActionMsg(
+        `Escrow Protected (${res.deposit.payment_ref}): $${res.deposit.deposit_amount_usd.toFixed(2)} held safely (2% fee: $${res.deposit.platform_fee_usd.toFixed(2)}). Release funds once the work is completed!`
+      );
+      loadRequests();
+    } catch (err) {
+      setActionMsg(err instanceof Error ? err.message : 'Could not create escrow deposit.');
+    } finally {
+      setEscrowSubmitting(false);
+    }
+  };
+
+  const handleReleaseEscrow = async (escrowId: number) => {
+    setActionMsg('');
+    try {
+      await api(`/api/escrow/deposits/${escrowId}/release`, { method: 'PATCH' });
+      setActionMsg('Escrow funds released to your professional! Don’t forget to leave a verified review.');
+      loadRequests();
+    } catch (err) {
+      setActionMsg(err instanceof Error ? err.message : 'Could not release escrow funds.');
+    }
   };
 
   useEffect(() => {
@@ -210,6 +325,40 @@ export function CustomerDashboardPage() {
           </span>
           <button type="button" onClick={() => setActionMsg('')} className="cursor-pointer">
             <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* AUTOMATED REVIEW REMINDER BANNER */}
+      {pendingReviews.length > 0 && (
+        <div className="mb-6 p-5 rounded-3xl bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-amber-400 text-slate-950 flex items-center justify-center shrink-0">
+              <Sparkles className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="text-xs font-extrabold uppercase tracking-wider text-amber-800">
+                Review Reminder • Help Local Homeowners
+              </div>
+              <h3 className="font-display font-bold text-base text-slate-900 mt-0.5">
+                How did {pendingReviews[0].business_name} do on &ldquo;{pendingReviews[0].request_title}&rdquo;?
+              </h3>
+              <p className="text-xs text-slate-600">
+                Takes 30 seconds — your verified rating helps keep ContiList pros accountable.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setReviewingJob(pendingReviews[0]);
+              setRevRating(5);
+              setRevTitle('');
+              setRevComment('');
+            }}
+            className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-extrabold cursor-pointer shrink-0"
+          >
+            Leave Verified Review
           </button>
         </div>
       )}
@@ -447,9 +596,36 @@ export function CustomerDashboardPage() {
                           </Link>
 
                           {q.status === 'accepted' ? (
-                            <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 text-xs font-bold">
-                              <CheckCircle2 className="w-3.5 h-3.5" /> Hired
-                            </span>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 text-xs font-bold">
+                                <CheckCircle2 className="w-3.5 h-3.5" /> Hired
+                              </span>
+                              {!q.escrow_status ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEscrowQuote(q);
+                                    setEscrowAmount('');
+                                    setEscrowNotes('');
+                                  }}
+                                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
+                                >
+                                  <Lock className="w-3 h-3 text-amber-400" /> Pay Deposit Safely (2% Escrow)
+                                </button>
+                              ) : q.escrow_status === 'held_in_escrow' && q.escrow_id ? (
+                                <button
+                                  type="button"
+                                  onClick={() => handleReleaseEscrow(q.escrow_id!)}
+                                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer"
+                                >
+                                  <Lock className="w-3 h-3" /> Release ${Number(q.escrow_amount || 0).toFixed(0)} Escrow
+                                </button>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-blue-50 text-blue-700 text-[11px] font-bold">
+                                  <Lock className="w-3 h-3" /> Escrow Released (${Number(q.escrow_amount || 0).toFixed(0)})
+                                </span>
+                              )}
+                            </div>
                           ) : q.status === 'sent' &&
                             req.status !== 'hired' &&
                             req.status !== 'completed' &&
@@ -584,6 +760,194 @@ export function CustomerDashboardPage() {
                   className="px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white text-sm font-semibold cursor-pointer"
                 >
                   {declining ? 'Declining...' : 'Decline Quote'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ESCROW DEPOSIT MODAL (2% FEE) */}
+      {escrowQuote && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl border border-slate-200">
+            <div className="flex items-start justify-between gap-3 mb-4">
+              <div>
+                <div className="inline-flex items-center gap-1 text-[11px] font-extrabold uppercase text-blue-700 mb-1">
+                  <Lock className="w-3.5 h-3.5" /> ContiList Safe Escrow (2% Fee)
+                </div>
+                <h2 className="font-display text-xl font-extrabold text-slate-900">
+                  Protect Your Job Deposit
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Pro: <strong>{escrowQuote.business_name}</strong> • Quote: {escrowQuote.price_estimate}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEscrowQuote(null)}
+                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleFundEscrow} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Deposit Amount (USD, $50 – $50,000) *
+                </label>
+                <input
+                  type="number"
+                  min={50}
+                  max={50000}
+                  step="0.01"
+                  required
+                  value={escrowAmount}
+                  onChange={(e) => setEscrowAmount(e.target.value)}
+                  placeholder="e.g. 1500"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-blue-500"
+                />
+              </div>
+
+              {Number(escrowAmount) >= 50 && (
+                <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs space-y-1">
+                  <div className="flex justify-between text-slate-600">
+                    <span>Deposit Held in Escrow:</span>
+                    <strong className="text-slate-900">${Number(escrowAmount).toFixed(2)}</strong>
+                  </div>
+                  <div className="flex justify-between text-slate-600">
+                    <span>ContiList Escrow Protection Fee (2%):</span>
+                    <strong className="text-blue-700">${(Number(escrowAmount) * 0.02).toFixed(2)}</strong>
+                  </div>
+                  <div className="flex justify-between text-slate-700 pt-1 border-t border-slate-200">
+                    <span>Net Payout to Pro on Release:</span>
+                    <strong className="text-emerald-700">${(Number(escrowAmount) * 0.98).toFixed(2)}</strong>
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Milestone / Release Condition (optional)
+                </label>
+                <input
+                  type="text"
+                  value={escrowNotes}
+                  onChange={(e) => setEscrowNotes(e.target.value)}
+                  placeholder="e.g. Release upon furnace installation & inspection"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-blue-500"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEscrowQuote(null)}
+                  className="px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={escrowSubmitting}
+                  className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-sm font-semibold cursor-pointer"
+                >
+                  {escrowSubmitting ? 'Securing...' : 'Hold Deposit in Escrow'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* LEAVE VERIFIED REVIEW MODAL */}
+      {reviewingJob && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl border border-slate-200">
+            <div className="flex items-start justify-between gap-3 mb-4">
+              <div>
+                <h2 className="font-display text-xl font-extrabold text-slate-900">
+                  Rate {reviewingJob.business_name}
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Project: {reviewingJob.request_title}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReviewingJob(null)}
+                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleReviewSubmit} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Star Rating
+                </label>
+                <div className="flex items-center gap-1.5">
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => setRevRating(n)}
+                      className="p-1 cursor-pointer"
+                    >
+                      <Star
+                        className={`w-7 h-7 ${
+                          n <= revRating ? 'text-amber-400 fill-amber-400' : 'text-slate-300'
+                        }`}
+                      />
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Review Headline *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={revTitle}
+                  onChange={(e) => setRevTitle(e.target.value)}
+                  placeholder="e.g. Fast, clean, and fair pricing!"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-blue-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Your Experience *
+                </label>
+                <textarea
+                  rows={3}
+                  required
+                  value={revComment}
+                  onChange={(e) => setRevComment(e.target.value)}
+                  placeholder="Share how the work went (no phone numbers or emails)..."
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-blue-500"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setReviewingJob(null)}
+                  className="px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={revSubmitting}
+                  className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:opacity-60 text-slate-950 text-sm font-extrabold cursor-pointer"
+                >
+                  {revSubmitting ? 'Publishing...' : 'Publish Verified Review'}
                 </button>
               </div>
             </form>
