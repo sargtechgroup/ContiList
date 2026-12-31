@@ -31,10 +31,12 @@ import {
   validatePasswordStrength,
 } from './security.js';
 import { runEncryptedBackup, listEncryptedBackups, scheduleDailyBackups } from './backup.js';
+import { runContiBotOnce, startContiBotScheduler } from './contibot.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 initDb();
 scheduleDailyBackups();
+startContiBotScheduler();
 
 const CREDIT_PRICE_USD = 2.5;
 const MAX_QUOTES_PER_LEAD = 5;
@@ -4505,6 +4507,70 @@ app.get('/api/admin/owner-financials', mainAdminMiddleware, (_req, res) => {
     streams,
     kpis,
   });
+});
+
+// --- CONTIBOT: AUTONOMOUS AI ADVERTISING BOT ---
+app.get('/api/admin/contibot', adminMiddleware, (_req, res) => {
+  const config = db.prepare('SELECT * FROM contibot_config WHERE id = 1').get();
+  const posts = db.prepare('SELECT * FROM contibot_posts ORDER BY id DESC LIMIT 50').all();
+  res.json({
+    config: config
+      ? {
+          ...config,
+          enabled: Boolean(config.enabled),
+          auto_publish_onsite: Boolean(config.auto_publish_onsite),
+          geminiConnected: Boolean(process.env.GEMINI_API_KEY),
+          facebookConnected: Boolean(process.env.FB_PAGE_ID && process.env.FB_PAGE_ACCESS_TOKEN),
+        }
+      : null,
+    posts,
+  });
+});
+
+app.put('/api/admin/contibot/config', adminMiddleware, (req, res) => {
+  const {
+    enabled = false,
+    brand_name = 'ContiList.com',
+    interval_hours = 12,
+    target_cities = 'Edmonton, AB; Calgary, AB; Toronto, ON',
+    target_goals = 'get_customers,recruit_pros,promote_deals,instant_book',
+    webhook_url = '',
+    auto_publish_onsite = true,
+  } = req.body || {};
+
+  const safeWebhook = webhook_url ? sanitizeHttpUrl(webhook_url) : '';
+  db.prepare(`
+    UPDATE contibot_config
+    SET enabled = ?, brand_name = ?, interval_hours = ?, target_cities = ?,
+        target_goals = ?, webhook_url = ?, auto_publish_onsite = ?
+    WHERE id = 1
+  `).run(
+    enabled ? 1 : 0,
+    clampText(brand_name, 80) || 'ContiList.com',
+    Math.min(Math.max(Number(interval_hours) || 12, 1), 168),
+    clampText(target_cities, 800),
+    clampText(target_goals, 200),
+    safeWebhook,
+    auto_publish_onsite ? 1 : 0
+  );
+
+  logAdminAudit(req.user.id, 'contibot_config', 'contibot', `enabled=${Boolean(enabled)}, interval=${interval_hours}h`);
+  res.json({ ok: true });
+});
+
+app.post('/api/admin/contibot/run-now', adminMiddleware, async (req, res) => {
+  try {
+    const posts = await runContiBotOnce();
+    logAdminAudit(req.user.id, 'contibot_run_now', 'contibot', `posts=${posts.length}`);
+    res.status(201).json({ ok: true, posts });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'ContiBot run failed.' });
+  }
+});
+
+app.delete('/api/admin/contibot/posts/:id', adminMiddleware, (req, res) => {
+  db.prepare('DELETE FROM contibot_posts WHERE id = ?').run(Number(req.params.id));
+  res.json({ ok: true });
 });
 
 // --- DYNAMIC SEO XML SITEMAP (ALL SERVICES x 100 CANADA & USA CITIES) & ROBOTS.TXT ---

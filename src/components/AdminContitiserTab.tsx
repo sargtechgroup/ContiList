@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { LocationAutocomplete } from './LocationAutocomplete';
+import { AdminContiBotSection } from './AdminContiBotSection';
 import type { ServiceItem } from '../types';
 
 interface ContitiserCampaign {
@@ -146,6 +147,9 @@ export function AdminContitiserTab() {
 
   return (
     <div className="space-y-8">
+      {/* ContiBot — Autonomous Scheduled AI Advertising Bot */}
+      <AdminContiBotSection onPublished={loadData} />
+
       {/* Contitiser Generator Box */}
       <form
         onSubmit={handleGenerate}

@@ -642,7 +642,36 @@ export function initDb() {
       created_at TEXT DEFAULT (datetime('now')),
       updated_at TEXT DEFAULT (datetime('now'))
     );
+
+    CREATE TABLE IF NOT EXISTS contibot_config (
+      id INTEGER PRIMARY KEY CHECK(id = 1),
+      enabled INTEGER NOT NULL DEFAULT 0,
+      brand_name TEXT NOT NULL DEFAULT 'ContiList.com',
+      interval_hours INTEGER NOT NULL DEFAULT 12,
+      target_cities TEXT NOT NULL DEFAULT 'Edmonton, AB; Calgary, AB; Toronto, ON; Vancouver, BC; Austin, TX',
+      target_goals TEXT NOT NULL DEFAULT 'get_customers,recruit_pros,promote_deals,instant_book',
+      webhook_url TEXT DEFAULT '',
+      auto_publish_onsite INTEGER NOT NULL DEFAULT 1,
+      last_run_at TEXT DEFAULT ''
+    );
+
+    CREATE TABLE IF NOT EXISTS contibot_posts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      brand_name TEXT NOT NULL DEFAULT 'ContiList.com',
+      channel TEXT NOT NULL DEFAULT 'contitiser_onsite',
+      city TEXT NOT NULL,
+      service_name TEXT NOT NULL,
+      goal TEXT NOT NULL,
+      headline TEXT NOT NULL,
+      post_body TEXT NOT NULL,
+      cta_url TEXT NOT NULL,
+      ai_engine TEXT NOT NULL DEFAULT 'contibot-local',
+      status TEXT NOT NULL DEFAULT 'published',
+      created_at TEXT DEFAULT (datetime('now'))
+    );
   `);
+
+  db.prepare('INSERT OR IGNORE INTO contibot_config (id) VALUES (1)').run();
 
   // Ensure all real trade services & auto services exist
   seedCatalog();
