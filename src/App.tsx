@@ -33,6 +33,7 @@ export function App() {
               <Route path="/pro" element={<ProDashboardPage />} />
               <Route path="/messages" element={<MessagesPage />} />
               <Route path="/terms" element={<LegalPage doc="terms" />} />
+              <Route path="/credit-terms" element={<LegalPage doc="credit-terms" />} />
               <Route path="/privacy" element={<LegalPage doc="privacy" />} />
               <Route path="/cookies" element={<LegalPage doc="cookies" />} />
               <Route path="/pro-policy" element={<LegalPage doc="pro-policy" />} />

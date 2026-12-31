@@ -95,6 +95,8 @@ export function initDb() {
       top_pro INTEGER DEFAULT 0,
       priority_plan INTEGER DEFAULT 0,
       priority_since TEXT DEFAULT '',
+      suspended INTEGER DEFAULT 0,
+      suspension_reason TEXT DEFAULT '',
       credits INTEGER DEFAULT 50,
       hires_count INTEGER DEFAULT 0,
       rating REAL DEFAULT 5.0,
@@ -227,6 +229,12 @@ export function initDb() {
   }
   if (!proCols.includes('priority_since')) {
     db.exec("ALTER TABLE pro_profiles ADD COLUMN priority_since TEXT DEFAULT ''");
+  }
+  if (!proCols.includes('suspended')) {
+    db.exec('ALTER TABLE pro_profiles ADD COLUMN suspended INTEGER DEFAULT 0');
+  }
+  if (!proCols.includes('suspension_reason')) {
+    db.exec("ALTER TABLE pro_profiles ADD COLUMN suspension_reason TEXT DEFAULT ''");
   }
 
   // Upgrade users table CHECK constraint on existing DBs to allow 'admin' role

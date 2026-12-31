@@ -402,6 +402,24 @@ export function ProDashboardPage() {
         </div>
       </div>
 
+      {pro?.suspended && (
+        <div className="mb-6 p-5 rounded-2xl bg-red-50 border-2 border-red-300 text-red-900 text-sm">
+          <div className="font-display font-extrabold text-base">
+            Business Account Suspended
+          </div>
+          <p className="text-xs mt-1 leading-relaxed">
+            {pro.suspension_reason ||
+              'Your business account has been suspended by ContiList Admin.'}{' '}
+            Unlocking leads, sending quotes, purchasing credits, and publishing Local Deals are
+            disabled until reinstated. Contact{' '}
+            <a href="mailto:support@contilist.com" className="font-bold underline">
+              support@contilist.com
+            </a>{' '}
+            to appeal.
+          </p>
+        </div>
+      )}
+
       {bannerMsg && (
         <div className="mb-6 p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-medium flex items-center justify-between">
           <span className="flex items-center gap-2">
@@ -1061,6 +1079,14 @@ export function ProDashboardPage() {
                 </button>
               </div>
             ))}
+          </div>
+
+          <div className="text-xs text-slate-500">
+            All credit pack purchases, Priority memberships, and lead unlocks are governed by our{' '}
+            <Link to="/credit-terms" className="text-blue-600 font-semibold underline">
+              Full Credit & Billing Terms of Service
+            </Link>
+            .
           </div>
 
           <div className="bg-white rounded-2xl border border-slate-200 p-6">

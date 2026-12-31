@@ -42,6 +42,8 @@ export interface ProProfile {
   top_pro: boolean;
   priority_plan?: boolean;
   priority_since?: string;
+  suspended?: boolean;
+  suspension_reason?: string;
   credits: number;
   hires_count: number;
   rating: number;

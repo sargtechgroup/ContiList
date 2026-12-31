@@ -76,6 +76,9 @@ export function Footer() {
             <Link to="/terms" className="hover:text-white transition-colors">
               Terms & Conditions
             </Link>
+            <Link to="/credit-terms" className="hover:text-white transition-colors">
+              Credit Terms
+            </Link>
             <Link to="/privacy" className="hover:text-white transition-colors">
               Privacy Policy
             </Link>

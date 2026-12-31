@@ -7,15 +7,17 @@ import {
   HeartHandshake,
   Printer,
   ArrowLeft,
+  Coins,
 } from 'lucide-react';
 
-export type LegalDocType = 'terms' | 'privacy' | 'cookies' | 'pro-policy' | 'safety';
+export type LegalDocType = 'terms' | 'credit-terms' | 'privacy' | 'cookies' | 'pro-policy' | 'safety';
 
 const NAV_ITEMS: Array<{ id: LegalDocType; path: string; label: string; icon: typeof FileText }> = [
   { id: 'terms', path: '/terms', label: 'Terms & Conditions', icon: FileText },
+  { id: 'credit-terms', path: '/credit-terms', label: 'Credit Terms of Service', icon: Coins },
   { id: 'privacy', path: '/privacy', label: 'Privacy Policy', icon: Shield },
   { id: 'cookies', path: '/cookies', label: 'Cookie Policy', icon: Cookie },
-  { id: 'pro-policy', path: '/pro-policy', label: 'Pro Code & Credit Refunds', icon: Award },
+  { id: 'pro-policy', path: '/pro-policy', label: 'Pro Code & Refunds', icon: Award },
   { id: 'safety', path: '/safety', label: 'Trust & Safety', icon: HeartHandshake },
 ];
 
@@ -226,6 +228,209 @@ export function LegalPage({ doc }: { doc: LegalDocType }) {
                     legal@contilist.com
                   </a>
                   .
+                </p>
+              </section>
+            </>
+          )}
+
+          {doc === 'credit-terms' && (
+            <>
+              <div className="border-b border-slate-100 pb-5">
+                <div className="text-xs font-bold uppercase tracking-wider text-blue-600 mb-1">
+                  ContiList.com Billing & Credits Agreement
+                </div>
+                <h1 className="font-display text-3xl font-extrabold text-slate-900">
+                  Credit & Billing Terms of Service
+                </h1>
+                <p className="text-xs text-slate-500 mt-2">
+                  Effective Date: {effectiveDate} • Applies to All Professionals & Businesses in
+                  Canada and the United States
+                </p>
+              </div>
+
+              <section className="space-y-2">
+                <h2 className="font-display text-lg font-bold text-slate-900">
+                  1. Nature of ContiList Credits
+                </h2>
+                <p>
+                  ContiList Credits ("Credits") are prepaid, limited-license digital platform units
+                  used solely by registered service professionals ("Pros") to unlock customer contact
+                  details, submit project quotes, and advertise Local Deals on{' '}
+                  <strong>ContiList.com</strong>. Credits are <strong>not</strong> legal tender,
+                  fiat currency, stored-value gift cards, securities, or bank deposits. Credits hold
+                  zero monetary or cash redemption value outside of ContiList.com, cannot be
+                  exchanged for cash, and may not be resold, transferred, pooled, or assigned to any
+                  other account, business entity, or third party.
+                </p>
+              </section>
+
+              <section className="space-y-2">
+                <h2 className="font-display text-lg font-bold text-slate-900">
+                  2. Credit Pricing, Prepaid Packs & Taxes
+                </h2>
+                <p>
+                  ContiList Credits are priced at a transparent standard rate of{' '}
+                  <strong>$2.50 USD per credit</strong> and are sold in prepaid credit packs:
+                </p>
+                <ul className="list-disc pl-5 space-y-1">
+                  <li><strong>Starter Pack:</strong> 20 Credits — $50.00 USD</li>
+                  <li><strong>Standard Pack:</strong> 40 Credits — $100.00 USD</li>
+                  <li><strong>Growth Pack:</strong> 100 Credits — $250.00 USD</li>
+                  <li><strong>Agency Pack:</strong> 200 Credits — $500.00 USD</li>
+                </ul>
+                <p>
+                  Applicable Canadian federal/provincial taxes (GST, HST, PST, QST) or United States
+                  state/local sales taxes may be added at checkout where required by law. ContiList
+                  reserves the right to modify credit pack pricing, per-credit rates, or lead credit
+                  tiers for future purchases upon posting updated pricing on the platform. Changes
+                  will not reduce the credit count already sitting in your wallet.
+                </p>
+              </section>
+
+              <section className="space-y-2">
+                <h2 className="font-display text-lg font-bold text-slate-900">
+                  3. How Credits Are Consumed (Leads, 5-Pro Cap & Local Deals)
+                </h2>
+                <ul className="list-disc pl-5 space-y-1.5">
+                  <li>
+                    <strong>Free Lead Preview:</strong> Viewing anonymized customer service
+                    requests, project photos, custom specs, location, and budget in your matched
+                    Lead Feed costs <strong>0 credits</strong>.
+                  </li>
+                  <li>
+                    <strong>Unlocking a Lead & Submitting a Quote:</strong> Depending on the service
+                    category and typical project value, unlocking a lead to reveal the customer's
+                    full name, phone number, email address, and company name (if commercial) and
+                    submitting a quote consumes <strong>4 to 9 credits ($10.00 – $22.50 USD)</strong>
+                    . The exact credit and dollar cost is always displayed prior to confirmation.
+                  </li>
+                  <li>
+                    <strong>5-Pro Maximum Cap:</strong> To protect Pro win rates and prevent
+                    customer spam, each lead is capped at a maximum of <strong>5 competing Pros</strong>.
+                    Once 5 Pros have unlocked a lead, it is automatically closed to additional unlocks.
+                  </li>
+                  <li>
+                    <strong>Local Deals & Coupon Advertising:</strong> Publishing a promotional
+                    coupon on ContiList Local Deals (`/deals`) consumes <strong>2 credits ($5.00)</strong>{' '}
+                    for a standard listing or <strong>5 credits ($12.50)</strong> for a pinned
+                    Featured Deal (Priority Members receive 1 free Featured Deal slot per active cycle).
+                  </li>
+                </ul>
+              </section>
+
+              <section className="space-y-2">
+                <h2 className="font-display text-lg font-bold text-slate-900">
+                  4. No Guarantee of Customer Response, Hire, or Revenue
+                </h2>
+                <p>
+                  Credits purchase strictly the <strong>opportunity</strong> to access a customer's
+                  verified contact details and submit a quote or advertise a Local Deal. ContiList
+                  does <strong>not</strong> guarantee that any customer will reply to your quote,
+                  accept your price, hire your business, or complete payment. Customers on
+                  ContiList retain the unrestricted right to decline quotes, submit counter-offers,
+                  cancel requests, or hire another Pro.
+                </p>
+              </section>
+
+              <section className="space-y-2">
+                <h2 className="font-display text-lg font-bold text-slate-900">
+                  5. Priority Pro Membership ($79/Month Recurring Billing)
+                </h2>
+                <p>
+                  Pros may opt into the <strong>ContiList Priority Membership ($79.00 USD/month)</strong>,
+                  which includes <strong>20 monthly credits</strong>, <strong>5-minute exclusive
+                  early access</strong> to newly posted matching leads, and{' '}
+                  <strong>1 free Featured Deal slot</strong>. Priority Membership renews
+                  automatically every 30 days until cancelled from your Pro Dashboard. You may
+                  cancel at any time prior to the next billing date to prevent future charges;
+                  partial-month refunds or prorations are not issued. Monthly credits already
+                  deposited remain in your wallet while your account stays in good standing.
+                </p>
+              </section>
+
+              <section className="space-y-2">
+                <h2 className="font-display text-lg font-bold text-slate-900">
+                  6. Final Sale Policy & 7-Day Bad-Lead Credit-Back Guarantee
+                </h2>
+                <p>
+                  <strong>All credit pack and membership purchases are final and non-refundable in
+                  cash.</strong> However, ContiList stands behind lead quality through our{' '}
+                  <strong>7-Day Bad-Lead Credit-Back Guarantee</strong>. You may request a{' '}
+                  <strong>credit refund back to your ContiList wallet</strong> within 7 calendar
+                  days of unlocking a lead if, and only if, one of the following applies:
+                </p>
+                <ul className="list-disc pl-5 space-y-1">
+                  <li>Both the customer's phone number and email address are disconnected, bouncing, or demonstrably fake.</li>
+                  <li>The lead is clearly spam, a bot/test submission, or an exact duplicate of a lead you already unlocked.</li>
+                  <li>The request is located outside Canada and the United States or asks for an unlawful service.</li>
+                </ul>
+                <p>
+                  <strong>Non-Qualifying Reasons:</strong> Credits are not refunded because a
+                  customer chose another Pro, disagreed with your price, changed their mind, failed
+                  to answer a single call, or hired before you followed up. Submit credit-review
+                  requests with the Quote ID and your Account UUID to{' '}
+                  <a href="mailto:billing@contilist.com" className="text-blue-600 font-semibold">
+                    billing@contilist.com
+                  </a>
+                  .
+                </p>
+              </section>
+
+              <section className="space-y-2">
+                <h2 className="font-display text-lg font-bold text-slate-900">
+                  7. Expiration, Account Suspension & Credit Forfeiture
+                </h2>
+                <p>
+                  Purchased Credits do <strong>not expire</strong> as long as your Pro account
+                  remains active and in good standing. However, if ContiList suspends or terminates
+                  your company account for violating our Terms — including embedding phone numbers,
+                  emails, or website URLs in Local Deal images to bypass vouchers, scraping data,
+                  submitting fraudulent verification documents, harassing customers, or posting fake
+                  reviews — your credit balance will be immediately frozen, active deals paused, and
+                  unused credits may be <strong>permanently forfeited without cash refund</strong>.
+                </p>
+              </section>
+
+              <section className="space-y-2">
+                <h2 className="font-display text-lg font-bold text-slate-900">
+                  8. Payment Disputes & Unauthorized Chargebacks
+                </h2>
+                <p>
+                  Before initiating a bank or credit-card chargeback, you agree to contact{' '}
+                  <a href="mailto:billing@contilist.com" className="text-blue-600 font-semibold">
+                    billing@contilist.com
+                  </a>{' '}
+                  so we can investigate and resolve any billing error promptly. Filing an
+                  unsubstantiated or fraudulent chargeback for consumed credits will result in
+                  immediate company suspension, permanent revocation of credits, and submission of
+                  full lead-unlock logs, Account UUIDs, and timestamps to the payment processor.
+                </p>
+              </section>
+
+              <section className="space-y-2">
+                <h2 className="font-display text-lg font-bold text-slate-900">
+                  9. Accounting Exports, Taxes & Independent Responsibility
+                </h2>
+                <p>
+                  ContiList provides Financials & ROI dashboards and Excel/CSV exports solely as a
+                  convenience for tracking lead spend and self-reported job revenue. ContiList does
+                  not provide accounting, bookkeeping, or tax advice. Each Pro is solely responsible
+                  for maintaining accurate business books, collecting applicable sales taxes from
+                  customers, and reporting income to the CRA (Canada) or IRS (United States).
+                </p>
+              </section>
+
+              <section className="space-y-2 p-4 rounded-2xl bg-amber-50/70 border border-amber-200">
+                <h2 className="font-display text-lg font-bold text-slate-900">
+                  10. Limitation of Liability & Platform Non-Responsibility
+                </h2>
+                <p>
+                  ContiList.com operates exclusively as a neutral lead-matching and local
+                  advertising venue and holds <strong>zero responsibility or liability</strong> for
+                  business outcomes, lost profits, customer non-payment, or disputes between Pros
+                  and Customers. In all circumstances, ContiList's total cumulative liability under
+                  these Credit Terms shall not exceed the net dollar amount you paid to ContiList
+                  for Credits in the 90 days immediately preceding the claim.
                 </p>
               </section>
             </>

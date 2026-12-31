@@ -76,6 +76,7 @@ function hydratePro(row) {
     verified: Boolean(row.verified) || row.verification_status === 'verified',
     top_pro: Boolean(row.top_pro),
     priority_plan: Boolean(row.priority_plan),
+    suspended: Boolean(row.suspended),
     emergency_service: Boolean(row.emergency_service),
     free_estimates: row.free_estimates === undefined ? true : Boolean(row.free_estimates),
     categories: parseJsonSafe(row.categories_json, []),
@@ -888,13 +889,35 @@ app.get('/api/admin/users', adminMiddleware, (_req, res) => {
   const rows = db
     .prepare(`
       SELECT u.id, u.uuid, u.name, u.email, u.role, u.phone, u.location, u.created_at,
-             p.id as pro_id, p.business_name, p.credits, p.verification_status
+             p.id as pro_id, p.business_name, p.credits, p.verification_status,
+             p.suspended, p.suspension_reason
       FROM users u
       LEFT JOIN pro_profiles p ON p.user_id = u.id
       ORDER BY u.id DESC
     `)
-    .all();
+    .all()
+    .map((r) => ({ ...r, suspended: Boolean(r.suspended) }));
   res.json(rows);
+});
+
+app.patch('/api/admin/pros/:id/suspend', adminMiddleware, (req, res) => {
+  const proId = Number(req.params.id);
+  const suspended = Boolean(req.body?.suspended);
+  const reason = String(req.body?.reason || '').trim();
+
+  const pro = db.prepare('SELECT id FROM pro_profiles WHERE id = ?').get(proId);
+  if (!pro) return res.status(404).json({ error: 'Company not found.' });
+
+  db.prepare('UPDATE pro_profiles SET suspended = ?, suspension_reason = ? WHERE id = ?').run(
+    suspended ? 1 : 0,
+    suspended ? (reason || 'Suspended by ContiList Admin for policy violation') : '',
+    proId
+  );
+
+  // Automatically pause active Local Deals when a company is suspended
+  db.prepare('UPDATE deals SET active = ? WHERE pro_id = ?').run(suspended ? 0 : 1, proId);
+
+  res.json({ ok: true, suspended });
 });
 
 app.post('/api/admin/pros/:id/credits', adminMiddleware, (req, res) => {
@@ -978,6 +1001,9 @@ app.post('/api/deals', authMiddleware, (req, res) => {
   if (req.user.role !== 'pro') return res.status(403).json({ error: 'Pro account required.' });
   const pro = db.prepare('SELECT * FROM pro_profiles WHERE user_id = ?').get(req.user.id);
   if (!pro) return res.status(404).json({ error: 'Pro profile not found.' });
+  if (pro.suspended) {
+    return res.status(403).json({ error: 'Your business account is suspended and cannot publish deals.' });
+  }
 
   const {
     category_slug = 'home-garden',
@@ -1143,8 +1169,11 @@ app.get('/api/pros/credits/history', authMiddleware, (req, res) => {
 
 app.post('/api/pros/credits/topup', authMiddleware, (req, res) => {
   if (req.user.role !== 'pro') return res.status(403).json({ error: 'Pro account required.' });
-  const pro = db.prepare('SELECT id FROM pro_profiles WHERE user_id = ?').get(req.user.id);
+  const pro = db.prepare('SELECT id, suspended FROM pro_profiles WHERE user_id = ?').get(req.user.id);
   if (!pro) return res.status(404).json({ error: 'Pro profile not found.' });
+  if (pro.suspended) {
+    return res.status(403).json({ error: 'Your business account is currently suspended. Contact support@contilist.com.' });
+  }
 
   const packId = req.body?.packId;
   const pack = CREDIT_PACKS.find((p) => p.id === packId);
@@ -1164,6 +1193,9 @@ app.post('/api/pros/priority/subscribe', authMiddleware, (req, res) => {
   if (req.user.role !== 'pro') return res.status(403).json({ error: 'Pro account required.' });
   const pro = db.prepare('SELECT * FROM pro_profiles WHERE user_id = ?').get(req.user.id);
   if (!pro) return res.status(404).json({ error: 'Pro profile not found.' });
+  if (pro.suspended) {
+    return res.status(403).json({ error: 'Your business account is currently suspended.' });
+  }
   if (pro.priority_plan) {
     return res.status(409).json({ error: 'Your Priority Pro subscription is already active.' });
   }
@@ -1538,6 +1570,11 @@ app.post('/api/quotes', authMiddleware, (req, res) => {
   const pro = db.prepare('SELECT * FROM pro_profiles WHERE user_id = ?').get(req.user.id);
   const request = db.prepare('SELECT * FROM requests WHERE id = ?').get(Number(request_id));
   if (!pro || !request) return res.status(404).json({ error: 'Request or pro profile not found.' });
+  if (pro.suspended) {
+    return res.status(403).json({
+      error: `Your business account is suspended${pro.suspension_reason ? `: ${pro.suspension_reason}` : ''}. You cannot unlock leads or send quotes.`,
+    });
+  }
 
   const already = db.prepare('SELECT id FROM quotes WHERE request_id = ? AND pro_id = ?').get(request.id, pro.id);
   if (already) return res.status(409).json({ error: 'You have already quoted on this lead.' });
