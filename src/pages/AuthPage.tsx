@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ShieldCheck, User as UserIcon, Briefcase, Sparkles } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { LocationAutocomplete } from '../components/LocationAutocomplete';
 
 export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
   const navigate = useNavigate();
@@ -187,14 +188,12 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
           {mode === 'signup' && (
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                City / ZIP Code
+                Address, City, ZIP / Postal Code (Canada & USA)
               </label>
-              <input
-                type="text"
+              <LocationAutocomplete
                 value={location}
-                onChange={(e) => setLocation(e.target.value)}
-                placeholder="Austin, TX"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-blue-500"
+                onChange={setLocation}
+                placeholder="e.g. Toronto, ON or Austin, TX"
               />
             </div>
           )}

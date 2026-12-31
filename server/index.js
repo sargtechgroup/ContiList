@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { db, initDb } from './db.js';
 import { signToken, authMiddleware, optionalAuth } from './auth.js';
+import { searchLocationsNA, reverseGeocodeNA } from './locations.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 initDb();
@@ -50,6 +51,20 @@ function getFullUser(userId) {
 // --- HEALTH & STATS ---
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true, service: 'ContiList API' });
+});
+
+// --- CANADA & USA ADDRESS / CITY AUTOCOMPLETE ---
+app.get('/api/locations/search', async (req, res) => {
+  const q = String(req.query.q || '');
+  const results = await searchLocationsNA(q);
+  res.json(results);
+});
+
+app.get('/api/locations/reverse', async (req, res) => {
+  const { lat, lon } = req.query;
+  if (!lat || !lon) return res.status(400).json({ error: 'lat and lon are required' });
+  const result = await reverseGeocodeNA(lat, lon);
+  res.json(result);
 });
 
 app.get('/api/stats', (_req, res) => {

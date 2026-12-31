@@ -4,7 +4,6 @@ import {
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
-  MapPin,
   Search,
   ShieldCheck,
   Sparkles,
@@ -14,6 +13,7 @@ import {
 import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import type { ServiceItem, User } from '../types';
+import { LocationAutocomplete } from '../components/LocationAutocomplete';
 
 interface MatchedProSummary {
   id: number;
@@ -416,19 +416,14 @@ export function RequestQuotePage() {
             <div className="space-y-4">
               <div>
                 <label className="block text-sm font-semibold text-slate-800 mb-1.5">
-                  Where do you need the service? *
+                  Where do you need the service? (Canada / USA) *
                 </label>
-                <div className="relative">
-                  <MapPin className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    required
-                    value={location}
-                    onChange={(e) => setLocation(e.target.value)}
-                    placeholder="City, State or ZIP code"
-                    className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
-                  />
-                </div>
+                <LocationAutocomplete
+                  required
+                  value={location}
+                  onChange={setLocation}
+                  placeholder="Street address, city, ZIP or postal code"
+                />
               </div>
 
               <div>

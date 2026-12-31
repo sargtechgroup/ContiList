@@ -17,6 +17,7 @@ import {
 import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import type { Quote, ServiceRequest, User } from '../types';
+import { LocationAutocomplete } from '../components/LocationAutocomplete';
 
 export function ProDashboardPage() {
   const { user, demoLogin, refreshUser } = useAuth();
@@ -472,13 +473,12 @@ export function ProDashboardPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Service Location
+                Service Location (Canada / USA)
               </label>
-              <input
-                type="text"
+              <LocationAutocomplete
                 value={proLocation}
-                onChange={(e) => setProLocation(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"
+                onChange={setProLocation}
+                placeholder="City, address, ZIP or postal code"
               />
             </div>
             <div>

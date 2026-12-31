@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Search, MapPin, SlidersHorizontal, Award, ArrowRight } from 'lucide-react';
+import { Search, SlidersHorizontal, Award, ArrowRight } from 'lucide-react';
 import { api } from '../lib/api';
 import type { Category, ProProfile } from '../types';
 import { ProCard } from '../components/ProCard';
+import { LocationAutocomplete } from '../components/LocationAutocomplete';
 
 export function ProsDirectoryPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -81,14 +82,11 @@ export function ProsDirectoryPage() {
               className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
             />
           </div>
-          <div className="md:col-span-4 relative">
-            <MapPin className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
+          <div className="md:col-span-4">
+            <LocationAutocomplete
               value={locationFilter}
-              onChange={(e) => setLocationFilter(e.target.value)}
-              placeholder="Filter by city or ZIP (e.g. Austin, Seattle)"
-              className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+              onChange={setLocationFilter}
+              placeholder="City, address, ZIP or postal (CA / US)"
             />
           </div>
           <div className="md:col-span-3 flex items-center justify-end gap-2">

@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Search,
-  MapPin,
   ShieldCheck,
   Star,
   CheckCircle2,
@@ -16,6 +15,7 @@ import { api } from '../lib/api';
 import type { Category, ProProfile, Review, ServiceItem } from '../types';
 import { CategoryIcon } from '../components/CategoryIcon';
 import { ProCard } from '../components/ProCard';
+import { LocationAutocomplete } from '../components/LocationAutocomplete';
 
 export function HomePage() {
   const navigate = useNavigate();
@@ -147,14 +147,12 @@ export function HomePage() {
 
               <div className="hidden sm:block w-px bg-slate-200 my-2" />
 
-              <div className="relative sm:w-52">
-                <MapPin className="w-5 h-5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="text"
+              <div className="sm:w-64">
+                <LocationAutocomplete
                   value={locationQuery}
-                  onChange={(e) => setLocationQuery(e.target.value)}
-                  placeholder="City or ZIP"
-                  className="w-full pl-10 pr-3 py-3.5 text-sm sm:text-base text-slate-900 placeholder:text-slate-400 rounded-xl focus:outline-none focus:bg-slate-50 transition-colors"
+                  onChange={setLocationQuery}
+                  variant="hero"
+                  placeholder="Address, city, ZIP / postal"
                 />
               </div>
 
