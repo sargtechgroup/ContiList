@@ -14,6 +14,8 @@ import {
   Coins,
   LayoutDashboard,
   Lock,
+  ZoomIn,
+  X,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
@@ -57,6 +59,11 @@ interface AdminRequestRow {
   created_at: string;
 }
 
+interface AdminDealRow extends DealItem {
+  pro_business_name?: string;
+  pro_email?: string;
+}
+
 export function AdminVettingPage() {
   const { user, login } = useAuth();
   const [adminEmail, setAdminEmail] = useState('');
@@ -69,7 +76,8 @@ export function AdminVettingPage() {
   const [pros, setPros] = useState<ProProfile[]>([]);
   const [users, setUsers] = useState<AdminUserRow[]>([]);
   const [requests, setRequests] = useState<AdminRequestRow[]>([]);
-  const [deals, setDeals] = useState<DealItem[]>([]);
+  const [deals, setDeals] = useState<AdminDealRow[]>([]);
+  const [inspectDeal, setInspectDeal] = useState<AdminDealRow | null>(null);
   const [loading, setLoading] = useState(true);
   const [notesById, setNotesById] = useState<Record<number, string>>({});
   const [banner, setBanner] = useState('');
@@ -81,7 +89,7 @@ export function AdminVettingPage() {
       api<ProProfile[]>('/api/admin/pros/vetting'),
       api<AdminUserRow[]>('/api/admin/users'),
       api<AdminRequestRow[]>('/api/admin/requests'),
-      api<DealItem[]>('/api/deals'),
+      api<AdminDealRow[]>('/api/admin/deals'),
     ])
       .then(([ov, pr, us, rq, dl]) => {
         setOverview(ov);
@@ -562,29 +570,142 @@ export function AdminVettingPage() {
 
           {/* DEALS MODERATION */}
           {tab === 'deals' && (
-            <div className="space-y-3">
-              {deals.map((d) => (
-                <div
-                  key={d.id}
-                  className="bg-white rounded-2xl border border-slate-200 p-4 flex items-center justify-between gap-4"
-                >
-                  <div>
-                    <div className="text-xs font-bold text-emerald-700">
-                      {d.discount_badge} • ${d.deal_price} (was ${d.original_price}) •{' '}
-                      {d.claims_count} claimed
+            <div className="space-y-4">
+              <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                <strong>Contact-Leak Inspection:</strong> Click any deal image below to zoom in
+                full-size and verify there is no phone number, website URL, email, or company
+                contact info embedded in the photo.
+              </div>
+
+              {deals.length === 0 ? (
+                <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-500">
+                  No local deals posted yet.
+                </div>
+              ) : (
+                deals.map((d) => (
+                  <div
+                    key={d.id}
+                    className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-start justify-between gap-4"
+                  >
+                    <div className="flex items-start gap-4 min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => setInspectDeal(d)}
+                        className="relative w-32 h-24 rounded-xl overflow-hidden border border-slate-200 hover:border-blue-500 shrink-0 group cursor-pointer bg-slate-100"
+                        title="Click to inspect full-size deal image"
+                      >
+                        <img
+                          src={d.image_url}
+                          alt={d.title}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                        />
+                        <div className="absolute inset-0 bg-slate-900/35 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white">
+                          <ZoomIn className="w-5 h-5" />
+                        </div>
+                      </button>
+
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2 mb-1">
+                          <span className="text-xs font-bold text-emerald-700">
+                            {d.discount_badge} • ${d.deal_price} (was ${d.original_price})
+                          </span>
+                          <span className="text-xs text-slate-400">•</span>
+                          <span className="text-xs text-slate-500">{d.claims_count} claimed</span>
+                        </div>
+                        <div className="font-bold text-sm text-slate-900">{d.title}</div>
+                        <p className="text-xs text-slate-600 mt-0.5 line-clamp-2">
+                          {d.description}
+                        </p>
+                        <div className="text-[11px] text-slate-500 mt-1.5">
+                          Posted by:{' '}
+                          <strong className="text-slate-800">
+                            {d.pro_business_name || `Pro #${d.pro_id}`}
+                          </strong>{' '}
+                          {d.pro_email ? `(${d.pro_email})` : ''} • {d.location}
+                        </div>
+                      </div>
                     </div>
-                    <div className="font-bold text-sm text-slate-900">{d.title}</div>
-                    <div className="text-xs text-slate-500">{d.location}</div>
+
+                    <div className="flex sm:flex-col items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setInspectDeal(d)}
+                        className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer"
+                      >
+                        <ZoomIn className="w-3.5 h-3.5" /> Inspect Image
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteDeal(d.id)}
+                        className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-red-200 hover:bg-red-50 text-red-700 text-xs font-semibold cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" /> Remove Deal
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+
+          {/* DEAL IMAGE FULL-SIZE INSPECTION MODAL */}
+          {inspectDeal && (
+            <div
+              className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-xs flex items-center justify-center p-4"
+              onClick={() => setInspectDeal(null)}
+            >
+              <div
+                className="bg-slate-900 border border-slate-700 rounded-3xl max-w-4xl w-full overflow-hidden shadow-2xl"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between text-white">
+                  <div className="text-sm font-bold truncate">
+                    Inspecting Deal Image: {inspectDeal.title}
                   </div>
                   <button
                     type="button"
-                    onClick={() => handleDeleteDeal(d.id)}
-                    className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-red-200 hover:bg-red-50 text-red-700 text-xs font-semibold cursor-pointer shrink-0"
+                    onClick={() => setInspectDeal(null)}
+                    className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300 cursor-pointer"
                   >
-                    <Trash2 className="w-3.5 h-3.5" /> Delete Deal
+                    <X className="w-5 h-5" />
                   </button>
                 </div>
-              ))}
+                <div className="bg-black flex items-center justify-center max-h-[72vh]">
+                  <img
+                    src={inspectDeal.image_url}
+                    alt={inspectDeal.title}
+                    className="max-h-[72vh] w-auto object-contain"
+                  />
+                </div>
+                <div className="p-4 flex flex-wrap items-center justify-between gap-3 bg-slate-900 text-xs text-slate-300">
+                  <div>
+                    Pro:{' '}
+                    <strong className="text-white">
+                      {inspectDeal.pro_business_name || `Pro #${inspectDeal.pro_id}`}
+                    </strong>{' '}
+                    • Check carefully for phone numbers, URLs, emails, or logos.
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setInspectDeal(null)}
+                      className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold cursor-pointer"
+                    >
+                      Looks Clean
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await handleDeleteDeal(inspectDeal.id);
+                        setInspectDeal(null);
+                      }}
+                      className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold cursor-pointer inline-flex items-center gap-1"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" /> Remove Deal
+                    </button>
+                  </div>
+                </div>
+              </div>
             </div>
           )}
         </>

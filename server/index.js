@@ -1105,6 +1105,20 @@ app.delete('/api/deals/:id', authMiddleware, (req, res) => {
   res.json({ ok: true });
 });
 
+app.get('/api/admin/deals', adminMiddleware, (_req, res) => {
+  const rows = db
+    .prepare(`
+      SELECT d.*, p.business_name as pro_business_name, u.email as pro_email
+      FROM deals d
+      JOIN pro_profiles p ON p.id = d.pro_id
+      JOIN users u ON u.id = p.user_id
+      ORDER BY d.id DESC
+    `)
+    .all()
+    .map((d) => ({ ...d, featured: Boolean(d.featured), active: Boolean(d.active) }));
+  res.json(rows);
+});
+
 app.delete('/api/admin/deals/:id', adminMiddleware, (req, res) => {
   db.prepare('DELETE FROM deals WHERE id = ?').run(Number(req.params.id));
   res.json({ ok: true });
