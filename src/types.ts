@@ -1,0 +1,158 @@
+export interface User {
+  id: number;
+  name: string;
+  email: string;
+  role: 'customer' | 'pro';
+  phone: string;
+  location: string;
+  avatar_color: string;
+  created_at: string;
+  proProfile?: ProProfile | null;
+}
+
+export interface ProProfile {
+  id: number;
+  user_id: number;
+  business_name: string;
+  tagline: string;
+  bio: string;
+  location: string;
+  service_radius_miles: number;
+  categories: string[];
+  services: string[];
+  starting_price: string;
+  years_experience: number;
+  response_time: string;
+  verified: boolean;
+  top_pro: boolean;
+  credits: number;
+  hires_count: number;
+  rating: number;
+  reviews_count: number;
+  highlights: string[];
+  owner_name?: string;
+  avatar_color?: string;
+  owner_phone?: string;
+  reviews?: Review[];
+}
+
+export interface ServiceQuestion {
+  key: string;
+  label: string;
+  options: string[];
+}
+
+export interface ServiceItem {
+  id: number;
+  category_id: number;
+  category_slug?: string;
+  category_name?: string;
+  slug: string;
+  name: string;
+  popular: boolean;
+  avg_price: string;
+  credit_cost: number;
+  questions: ServiceQuestion[];
+}
+
+export interface Category {
+  id: number;
+  slug: string;
+  name: string;
+  icon: string;
+  description: string;
+  image_url: string;
+  featured: boolean;
+  proCount: number;
+  services: ServiceItem[];
+}
+
+export interface Quote {
+  id: number;
+  request_id: number;
+  pro_id: number;
+  price_estimate: string;
+  message: string;
+  status: 'sent' | 'accepted' | 'declined';
+  created_at: string;
+  business_name?: string;
+  rating?: number;
+  reviews_count?: number;
+  pro_location?: string;
+  response_time?: string;
+  verified?: number | boolean;
+  top_pro?: number | boolean;
+  pro_owner_name?: string;
+  pro_color?: string;
+  request_title?: string;
+  service_name?: string;
+  request_location?: string;
+  request_budget?: string;
+  request_status?: string;
+  customer_name?: string;
+}
+
+export interface ServiceRequest {
+  id: number;
+  customer_id: number;
+  service_slug: string;
+  service_name: string;
+  category_slug: string;
+  title: string;
+  description: string;
+  location: string;
+  budget: string;
+  timeline: string;
+  answers: Record<string, string>;
+  credit_cost: number;
+  status: 'open' | 'quoted' | 'hired' | 'completed' | 'cancelled';
+  hired_pro_id?: number | null;
+  created_at: string;
+  quotes?: Quote[];
+  // Lead fields
+  customer_name?: string;
+  customer_color?: string;
+  quotes_count?: number;
+  already_quoted?: boolean;
+  my_quote_id?: number | null;
+}
+
+export interface Review {
+  id: number;
+  pro_id: number;
+  customer_id: number;
+  rating: number;
+  title: string;
+  comment: string;
+  service_name: string;
+  created_at: string;
+  customer_name: string;
+  customer_color: string;
+  pro_name?: string;
+}
+
+export interface Conversation {
+  quote_id: number;
+  price_estimate: string;
+  quote_status: string;
+  request_id: number;
+  request_title: string;
+  service_name: string;
+  request_status: string;
+  pro_id?: number;
+  counterpart_name: string;
+  counterpart_color: string;
+  last_message: string;
+  last_message_at: string;
+}
+
+export interface Message {
+  id: number;
+  quote_id: number;
+  sender_user_id: number;
+  body: string;
+  created_at: string;
+  sender_name: string;
+  sender_role: 'customer' | 'pro';
+  sender_color: string;
+}

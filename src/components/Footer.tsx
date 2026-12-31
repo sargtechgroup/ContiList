@@ -1,0 +1,83 @@
+import { Link } from 'react-router-dom';
+import { ShieldCheck, Star, Lock } from 'lucide-react';
+
+export function Footer() {
+  return (
+    <footer className="bg-slate-950 text-slate-300 border-t border-slate-800 mt-20">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-10">
+          <div>
+            <Link to="/" className="flex items-center gap-2.5 mb-4">
+              <div className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center font-display font-extrabold text-lg">
+                C
+              </div>
+              <span className="font-display font-extrabold text-xl tracking-tight text-white">
+                Conti<span className="text-blue-400">List</span>.com
+              </span>
+            </Link>
+            <p className="text-sm text-slate-400 leading-relaxed mb-5">
+              Connect with vetted local professionals for any project. Compare free quotes, read verified reviews, and hire with confidence.
+            </p>
+            <div className="flex items-center gap-3 text-xs text-slate-400">
+              <span className="inline-flex items-center gap-1 text-emerald-400 font-medium">
+                <ShieldCheck className="w-4 h-4" /> Verified Pros
+              </span>
+              <span className="inline-flex items-center gap-1 text-amber-400 font-medium">
+                <Star className="w-4 h-4 fill-amber-400" /> 4.9/5 Avg
+              </span>
+            </div>
+          </div>
+
+          <div>
+            <h4 className="text-sm font-semibold text-white uppercase tracking-wider mb-4">
+              For Customers
+            </h4>
+            <ul className="space-y-2.5 text-sm">
+              <li><Link to="/request" className="hover:text-white transition-colors">Find a Professional</Link></li>
+              <li><Link to="/pros" className="hover:text-white transition-colors">Browse Directory</Link></li>
+              <li><Link to="/pros?category=home-garden" className="hover:text-white transition-colors">Home & Garden</Link></li>
+              <li><Link to="/pros?category=business-marketing" className="hover:text-white transition-colors">Business & Marketing</Link></li>
+              <li><Link to="/dashboard" className="hover:text-white transition-colors">Manage My Requests</Link></li>
+            </ul>
+          </div>
+
+          <div>
+            <h4 className="text-sm font-semibold text-white uppercase tracking-wider mb-4">
+              For Professionals
+            </h4>
+            <ul className="space-y-2.5 text-sm">
+              <li><Link to="/signup?role=pro" className="hover:text-white transition-colors">Join as a Pro</Link></li>
+              <li><Link to="/pro" className="hover:text-white transition-colors">Pro Lead Marketplace</Link></li>
+              <li><Link to="/login" className="hover:text-white transition-colors">Pro Sign In</Link></li>
+              <li><Link to="/messages" className="hover:text-white transition-colors">Client Messaging</Link></li>
+            </ul>
+          </div>
+
+          <div>
+            <h4 className="text-sm font-semibold text-white uppercase tracking-wider mb-4">
+              Popular Services
+            </h4>
+            <ul className="space-y-2.5 text-sm">
+              <li><Link to="/request?service=house-cleaning" className="hover:text-white transition-colors">House Cleaning</Link></li>
+              <li><Link to="/request?service=web-design" className="hover:text-white transition-colors">Web Design & SEO</Link></li>
+              <li><Link to="/request?service=landscaping" className="hover:text-white transition-colors">Landscaping & Gardening</Link></li>
+              <li><Link to="/request?service=plumbing" className="hover:text-white transition-colors">Plumbing & Repairs</Link></li>
+              <li><Link to="/request?service=wedding-photography" className="hover:text-white transition-colors">Wedding Photography</Link></li>
+            </ul>
+          </div>
+        </div>
+
+        <div className="border-t border-slate-800/80 mt-12 pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
+          <div>© {new Date().getFullYear()} ContiList.com. All rights reserved.</div>
+          <div className="flex items-center gap-4">
+            <span className="inline-flex items-center gap-1">
+              <Lock className="w-3.5 h-3.5" /> Secure Local Marketplace
+            </span>
+            <span>Terms</span>
+            <span>Privacy</span>
+          </div>
+        </div>
+      </div>
+    </footer>
+  );
+}

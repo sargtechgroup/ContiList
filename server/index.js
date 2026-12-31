@@ -1,0 +1,741 @@
+import express from 'express';
+import cors from 'cors';
+import bcrypt from 'bcryptjs';
+import path from 'node:path';
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { db, initDb } from './db.js';
+import { signToken, authMiddleware, optionalAuth } from './auth.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+initDb();
+
+const app = express();
+app.use(cors());
+app.use(express.json());
+
+function parseJsonSafe(str, fallback = []) {
+  try {
+    return JSON.parse(str);
+  } catch {
+    return fallback;
+  }
+}
+
+function hydratePro(row) {
+  if (!row) return null;
+  return {
+    ...row,
+    verified: Boolean(row.verified),
+    top_pro: Boolean(row.top_pro),
+    categories: parseJsonSafe(row.categories_json, []),
+    services: parseJsonSafe(row.services_json, []),
+    highlights: parseJsonSafe(row.highlights_json, []),
+  };
+}
+
+function getFullUser(userId) {
+  const user = db
+    .prepare('SELECT id, name, email, role, phone, location, avatar_color, created_at FROM users WHERE id = ?')
+    .get(userId);
+  if (!user) return null;
+  let proProfile = null;
+  if (user.role === 'pro') {
+    const raw = db.prepare('SELECT * FROM pro_profiles WHERE user_id = ?').get(user.id);
+    proProfile = hydratePro(raw);
+  }
+  return { ...user, proProfile };
+}
+
+// --- HEALTH & STATS ---
+app.get('/api/health', (_req, res) => {
+  res.json({ ok: true, service: 'ContiList API' });
+});
+
+app.get('/api/stats', (_req, res) => {
+  const prosCount = db.prepare('SELECT COUNT(*) as c FROM pro_profiles').get().c;
+  const reviewsCount = db.prepare('SELECT COUNT(*) as c FROM reviews').get().c;
+  const requestsCount = db.prepare('SELECT COUNT(*) as c FROM requests').get().c;
+  const categoriesCount = db.prepare('SELECT COUNT(*) as c FROM categories').get().c;
+  res.json({
+    prosCount,
+    reviewsCount,
+    requestsCount,
+    categoriesCount,
+    avgRating: 4.9,
+  });
+});
+
+// --- AUTH ---
+app.post('/api/auth/register', (req, res) => {
+  const { name, email, password, role = 'customer', phone = '', location = '', business_name, tagline, category } = req.body || {};
+  if (!name || !email || !password) {
+    return res.status(400).json({ error: 'Name, email, and password are required.' });
+  }
+  if (!['customer', 'pro'].includes(role)) {
+    return res.status(400).json({ error: 'Invalid role.' });
+  }
+  const normalizedEmail = String(email).trim().toLowerCase();
+  const existing = db.prepare('SELECT id FROM users WHERE email = ?').get(normalizedEmail);
+  if (existing) {
+    return res.status(409).json({ error: 'An account with this email already exists.' });
+  }
+
+  const colors = ['#2563eb', '#4f46e5', '#059669', '#0284c7', '#7c3aed', '#ea580c', '#db2777'];
+  const avatarColor = colors[Math.floor(Math.random() * colors.length)];
+  const passwordHash = bcrypt.hashSync(String(password), 8);
+
+  const uRes = db
+    .prepare('INSERT INTO users (name, email, password_hash, role, phone, location, avatar_color) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .run(name.trim(), normalizedEmail, passwordHash, role, phone.trim(), location.trim() || 'Austin, TX', avatarColor);
+
+  const userId = Number(uRes.lastInsertRowid);
+
+  if (role === 'pro') {
+    const bizName = (business_name || `${name.trim()} Services`).trim();
+    const catSlug = category || 'home-garden';
+    db.prepare(`
+      INSERT INTO pro_profiles (
+        user_id, business_name, tagline, bio, location, categories_json, services_json,
+        starting_price, years_experience, response_time, verified, top_pro, credits, highlights_json
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, 50, ?)
+    `).run(
+      userId,
+      bizName,
+      (tagline || 'Trusted local professional on ContiList').trim(),
+      `Welcome to ${bizName}. We deliver reliable, high-quality service with transparent upfront quotes.`,
+      location.trim() || 'Austin, TX',
+      JSON.stringify([catSlug]),
+      JSON.stringify([]),
+      '$85/hr',
+      3,
+      'Under 1 hour',
+      JSON.stringify(['Verified Account', 'Upfront Quotes', 'Free Estimates'])
+    );
+  }
+
+  const fullUser = getFullUser(userId);
+  const token = signToken(fullUser);
+  res.status(201).json({ token, user: fullUser });
+});
+
+app.post('/api/auth/login', (req, res) => {
+  const { email, password } = req.body || {};
+  if (!email || !password) {
+    return res.status(400).json({ error: 'Email and password are required.' });
+  }
+  const user = db.prepare('SELECT * FROM users WHERE email = ?').get(String(email).trim().toLowerCase());
+  if (!user || !bcrypt.compareSync(String(password), user.password_hash)) {
+    return res.status(401).json({ error: 'Invalid email or password.' });
+  }
+  const fullUser = getFullUser(user.id);
+  const token = signToken(fullUser);
+  res.json({ token, user: fullUser });
+});
+
+app.post('/api/auth/demo', (req, res) => {
+  const { role = 'customer' } = req.body || {};
+  const email = role === 'pro' ? 'pro@contilist.com' : 'customer@contilist.com';
+  const user = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
+  if (!user) return res.status(404).json({ error: 'Demo account not found.' });
+  const fullUser = getFullUser(user.id);
+  const token = signToken(fullUser);
+  res.json({ token, user: fullUser });
+});
+
+app.get('/api/auth/me', authMiddleware, (req, res) => {
+  const fullUser = getFullUser(req.user.id);
+  if (!fullUser) return res.status(404).json({ error: 'User not found' });
+  res.json({ user: fullUser });
+});
+
+// --- CATEGORIES & SERVICES ---
+app.get('/api/categories', (_req, res) => {
+  const categories = db.prepare('SELECT * FROM categories ORDER BY featured DESC, id ASC').all();
+  const services = db.prepare('SELECT * FROM services ORDER BY popular DESC, name ASC').all();
+
+  const byCat = new Map();
+  for (const s of services) {
+    const parsed = { ...s, popular: Boolean(s.popular), questions: parseJsonSafe(s.questions_json, []) };
+    if (!byCat.has(s.category_id)) byCat.set(s.category_id, []);
+    byCat.get(s.category_id).push(parsed);
+  }
+
+  const enriched = categories.map((c) => {
+    const proCount = db
+      .prepare('SELECT COUNT(*) as cnt FROM pro_profiles WHERE categories_json LIKE ?')
+      .get(`%"${c.slug}"%`).cnt;
+    return {
+      ...c,
+      featured: Boolean(c.featured),
+      proCount,
+      services: byCat.get(c.id) || [],
+    };
+  });
+
+  res.json(enriched);
+});
+
+app.get('/api/services', (req, res) => {
+  const { q = '', popular } = req.query;
+  const rows = db
+    .prepare(`
+      SELECT s.*, c.slug as category_slug, c.name as category_name
+      FROM services s
+      JOIN categories c ON c.id = s.category_id
+      ORDER BY s.popular DESC, s.name ASC
+    `)
+    .all();
+
+  let list = rows.map((s) => ({
+    ...s,
+    popular: Boolean(s.popular),
+    questions: parseJsonSafe(s.questions_json, []),
+  }));
+
+  if (popular === '1' || popular === 'true') {
+    list = list.filter((s) => s.popular);
+  }
+  if (q && String(q).trim()) {
+    const term = String(q).trim().toLowerCase();
+    list = list.filter(
+      (s) =>
+        s.name.toLowerCase().includes(term) ||
+        s.category_name.toLowerCase().includes(term) ||
+        s.slug.includes(term)
+    );
+  }
+  res.json(list);
+});
+
+// --- PROFESSIONALS DIRECTORY ---
+app.get('/api/pros', (req, res) => {
+  const { category = '', service = '', q = '', location = '', top = '' } = req.query;
+  const rows = db
+    .prepare(`
+      SELECT p.*, u.name as owner_name, u.avatar_color, u.email as owner_email
+      FROM pro_profiles p
+      JOIN users u ON u.id = p.user_id
+      ORDER BY p.top_pro DESC, p.rating DESC, p.hires_count DESC
+    `)
+    .all();
+
+  let pros = rows.map(hydratePro);
+
+  if (category) {
+    pros = pros.filter((p) => p.categories.includes(String(category)));
+  }
+  if (service) {
+    pros = pros.filter((p) => p.services.includes(String(service)) || p.categories.includes(String(service)));
+  }
+  if (location && String(location).trim()) {
+    const loc = String(location).trim().toLowerCase();
+    pros = pros.filter((p) => p.location.toLowerCase().includes(loc));
+  }
+  if (q && String(q).trim()) {
+    const term = String(q).trim().toLowerCase();
+    pros = pros.filter(
+      (p) =>
+        p.business_name.toLowerCase().includes(term) ||
+        p.tagline.toLowerCase().includes(term) ||
+        p.bio.toLowerCase().includes(term) ||
+        p.services.some((s) => s.includes(term)) ||
+        p.categories.some((c) => c.includes(term))
+    );
+  }
+  if (top === '1' || top === 'true') {
+    pros = pros.filter((p) => p.top_pro);
+  }
+
+  res.json(pros);
+});
+
+app.get('/api/pros/:id', (req, res) => {
+  const proRow = db
+    .prepare(`
+      SELECT p.*, u.name as owner_name, u.avatar_color, u.phone as owner_phone
+      FROM pro_profiles p
+      JOIN users u ON u.id = p.user_id
+      WHERE p.id = ?
+    `)
+    .get(Number(req.params.id));
+
+  if (!proRow) return res.status(404).json({ error: 'Professional not found' });
+
+  const reviews = db
+    .prepare(`
+      SELECT r.*, u.name as customer_name, u.avatar_color as customer_color
+      FROM reviews r
+      JOIN users u ON u.id = r.customer_id
+      WHERE r.pro_id = ?
+      ORDER BY r.created_at DESC, r.id DESC
+    `)
+    .all(proRow.id);
+
+  res.json({
+    ...hydratePro(proRow),
+    reviews,
+  });
+});
+
+app.put('/api/pros/me', authMiddleware, (req, res) => {
+  if (req.user.role !== 'pro') return res.status(403).json({ error: 'Pro account required.' });
+  const { business_name, tagline, bio, location, starting_price, years_experience, response_time, categories, highlights } = req.body || {};
+
+  const current = db.prepare('SELECT * FROM pro_profiles WHERE user_id = ?').get(req.user.id);
+  if (!current) return res.status(404).json({ error: 'Pro profile not found.' });
+
+  db.prepare(`
+    UPDATE pro_profiles
+    SET business_name = ?, tagline = ?, bio = ?, location = ?, starting_price = ?,
+        years_experience = ?, response_time = ?, categories_json = ?, highlights_json = ?
+    WHERE user_id = ?
+  `).run(
+    business_name ?? current.business_name,
+    tagline ?? current.tagline,
+    bio ?? current.bio,
+    location ?? current.location,
+    starting_price ?? current.starting_price,
+    years_experience !== undefined ? Number(years_experience) : current.years_experience,
+    response_time ?? current.response_time,
+    Array.isArray(categories) ? JSON.stringify(categories) : current.categories_json,
+    Array.isArray(highlights) ? JSON.stringify(highlights) : current.highlights_json,
+    req.user.id
+  );
+
+  res.json({ user: getFullUser(req.user.id) });
+});
+
+app.post('/api/pros/credits/topup', authMiddleware, (req, res) => {
+  if (req.user.role !== 'pro') return res.status(403).json({ error: 'Pro account required.' });
+  const amount = Math.min(Math.max(Number(req.body?.amount || 25), 5), 500);
+  db.prepare('UPDATE pro_profiles SET credits = credits + ? WHERE user_id = ?').run(amount, req.user.id);
+  res.json({ user: getFullUser(req.user.id), added: amount });
+});
+
+// --- REVIEWS ---
+app.get('/api/reviews/recent', (_req, res) => {
+  const rows = db
+    .prepare(`
+      SELECT r.*, u.name as customer_name, u.avatar_color as customer_color,
+             p.business_name as pro_name, p.id as pro_id
+      FROM reviews r
+      JOIN users u ON u.id = r.customer_id
+      JOIN pro_profiles p ON p.id = r.pro_id
+      ORDER BY r.created_at DESC, r.id DESC
+      LIMIT 6
+    `)
+    .all();
+  res.json(rows);
+});
+
+app.post('/api/pros/:id/reviews', authMiddleware, (req, res) => {
+  const proId = Number(req.params.id);
+  const { rating, title, comment, service_name = '' } = req.body || {};
+  const numRating = Number(rating);
+  if (!numRating || numRating < 1 || numRating > 5 || !title || !comment) {
+    return res.status(400).json({ error: 'Rating (1-5), title, and comment are required.' });
+  }
+  const pro = db.prepare('SELECT id FROM pro_profiles WHERE id = ?').get(proId);
+  if (!pro) return res.status(404).json({ error: 'Professional not found.' });
+
+  db.prepare(
+    'INSERT INTO reviews (pro_id, customer_id, rating, title, comment, service_name) VALUES (?, ?, ?, ?, ?, ?)'
+  ).run(proId, req.user.id, numRating, title.trim(), comment.trim(), service_name.trim());
+
+  db.prepare(`
+    UPDATE pro_profiles
+    SET reviews_count = (SELECT COUNT(*) FROM reviews WHERE pro_id = ?),
+        rating = (SELECT ROUND(AVG(rating), 1) FROM reviews WHERE pro_id = ?)
+    WHERE id = ?
+  `).run(proId, proId, proId);
+
+  res.status(201).json({ ok: true });
+});
+
+// --- SERVICE REQUESTS (CUSTOMER) & LEADS (PRO) ---
+app.post('/api/requests', optionalAuth, (req, res) => {
+  const {
+    service_slug,
+    service_name,
+    category_slug,
+    title,
+    description,
+    location,
+    budget,
+    timeline,
+    answers = {},
+    guest_name,
+    guest_email,
+    guest_password,
+  } = req.body || {};
+
+  if (!service_name || !location || !title) {
+    return res.status(400).json({ error: 'Service, project title, and location are required.' });
+  }
+
+  let customerId = req.user?.id;
+  let newAuth = null;
+
+  if (!customerId) {
+    if (!guest_name || !guest_email) {
+      return res.status(400).json({ error: 'Please sign in or enter your name and email to receive quotes.' });
+    }
+    const normalizedEmail = String(guest_email).trim().toLowerCase();
+    const existing = db.prepare('SELECT * FROM users WHERE email = ?').get(normalizedEmail);
+    if (existing) {
+      customerId = existing.id;
+    } else {
+      const hash = bcrypt.hashSync(String(guest_password || 'contilist123'), 8);
+      const uRes = db
+        .prepare('INSERT INTO users (name, email, password_hash, role, location, avatar_color) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(guest_name.trim(), normalizedEmail, hash, 'customer', location.trim(), '#2563eb');
+      customerId = Number(uRes.lastInsertRowid);
+      const fullUser = getFullUser(customerId);
+      newAuth = { token: signToken(fullUser), user: fullUser };
+    }
+  }
+
+  const svc = service_slug
+    ? db.prepare('SELECT s.*, c.slug as cat_slug FROM services s JOIN categories c ON c.id = s.category_id WHERE s.slug = ?').get(service_slug)
+    : null;
+
+  const creditCost = svc?.credit_cost || 5;
+  const resolvedCategory = category_slug || svc?.cat_slug || 'home-garden';
+  const resolvedSlug = service_slug || service_name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+
+  const rRes = db
+    .prepare(`
+      INSERT INTO requests (
+        customer_id, service_slug, service_name, category_slug, title, description,
+        location, budget, timeline, answers_json, credit_cost, status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open')
+    `)
+    .run(
+      customerId,
+      resolvedSlug,
+      service_name,
+      resolvedCategory,
+      title.trim(),
+      (description || '').trim(),
+      location.trim(),
+      budget || 'Flexible / Need quotes',
+      timeline || 'Flexible',
+      JSON.stringify(answers),
+      creditCost
+    );
+
+  const created = db.prepare('SELECT * FROM requests WHERE id = ?').get(Number(rRes.lastInsertRowid));
+  const matchedPros = db
+    .prepare(`
+      SELECT p.id, p.business_name, p.rating, p.reviews_count, p.location, p.response_time, p.verified, u.avatar_color
+      FROM pro_profiles p
+      JOIN users u ON u.id = p.user_id
+      WHERE p.categories_json LIKE ? OR p.services_json LIKE ?
+      ORDER BY p.top_pro DESC, p.rating DESC
+      LIMIT 4
+    `)
+    .all(`%"${resolvedCategory}"%`, `%"${resolvedSlug}"%`);
+
+  res.status(201).json({
+    request: { ...created, answers: parseJsonSafe(created.answers_json, {}) },
+    matchedPros,
+    auth: newAuth,
+  });
+});
+
+app.get('/api/requests/mine', authMiddleware, (req, res) => {
+  const rows = db
+    .prepare('SELECT * FROM requests WHERE customer_id = ? ORDER BY created_at DESC, id DESC')
+    .all(req.user.id);
+
+  const enriched = rows.map((r) => {
+    const quotes = db
+      .prepare(`
+        SELECT q.*, p.business_name, p.rating, p.reviews_count, p.location as pro_location,
+               p.response_time, p.verified, p.top_pro, u.name as pro_owner_name, u.avatar_color as pro_color
+        FROM quotes q
+        JOIN pro_profiles p ON p.id = q.pro_id
+        JOIN users u ON u.id = p.user_id
+        WHERE q.request_id = ?
+        ORDER BY q.created_at DESC
+      `)
+      .all(r.id);
+
+    return {
+      ...r,
+      answers: parseJsonSafe(r.answers_json, {}),
+      quotes,
+    };
+  });
+
+  res.json(enriched);
+});
+
+app.patch('/api/requests/:id/status', authMiddleware, (req, res) => {
+  const reqId = Number(req.params.id);
+  const { status } = req.body || {};
+  if (!['open', 'completed', 'cancelled'].includes(status)) {
+    return res.status(400).json({ error: 'Invalid status' });
+  }
+  const existing = db.prepare('SELECT * FROM requests WHERE id = ? AND customer_id = ?').get(reqId, req.user.id);
+  if (!existing) return res.status(404).json({ error: 'Request not found' });
+
+  db.prepare('UPDATE requests SET status = ? WHERE id = ?').run(status, reqId);
+  res.json({ ok: true });
+});
+
+// Pro Lead Marketplace
+app.get('/api/leads', authMiddleware, (req, res) => {
+  if (req.user.role !== 'pro') return res.status(403).json({ error: 'Pro account required.' });
+  const pro = db.prepare('SELECT * FROM pro_profiles WHERE user_id = ?').get(req.user.id);
+  if (!pro) return res.status(404).json({ error: 'Pro profile not found' });
+
+  const { category = '', q = '' } = req.query;
+  const rows = db
+    .prepare(`
+      SELECT r.*, u.name as customer_name, u.avatar_color as customer_color,
+             (SELECT COUNT(*) FROM quotes q2 WHERE q2.request_id = r.id) as quotes_count,
+             (SELECT id FROM quotes q3 WHERE q3.request_id = r.id AND q3.pro_id = ?) as my_quote_id
+      FROM requests r
+      JOIN users u ON u.id = r.customer_id
+      WHERE r.status IN ('open', 'quoted')
+      ORDER BY r.created_at DESC, r.id DESC
+    `)
+    .all(pro.id);
+
+  let leads = rows.map((r) => ({
+    ...r,
+    answers: parseJsonSafe(r.answers_json, {}),
+    already_quoted: Boolean(r.my_quote_id),
+  }));
+
+  if (category && category !== 'all') {
+    leads = leads.filter((l) => l.category_slug === category);
+  }
+  if (q && String(q).trim()) {
+    const term = String(q).trim().toLowerCase();
+    leads = leads.filter(
+      (l) =>
+        l.title.toLowerCase().includes(term) ||
+        l.service_name.toLowerCase().includes(term) ||
+        l.location.toLowerCase().includes(term) ||
+        l.description.toLowerCase().includes(term)
+    );
+  }
+
+  res.json(leads);
+});
+
+// --- QUOTES ---
+app.post('/api/quotes', authMiddleware, (req, res) => {
+  if (req.user.role !== 'pro') return res.status(403).json({ error: 'Pro account required.' });
+  const { request_id, price_estimate, message } = req.body || {};
+  if (!request_id || !price_estimate || !message) {
+    return res.status(400).json({ error: 'Request ID, price estimate, and message are required.' });
+  }
+
+  const pro = db.prepare('SELECT * FROM pro_profiles WHERE user_id = ?').get(req.user.id);
+  const request = db.prepare('SELECT * FROM requests WHERE id = ?').get(Number(request_id));
+  if (!pro || !request) return res.status(404).json({ error: 'Request or pro profile not found.' });
+
+  const already = db.prepare('SELECT id FROM quotes WHERE request_id = ? AND pro_id = ?').get(request.id, pro.id);
+  if (already) return res.status(409).json({ error: 'You have already quoted on this lead.' });
+
+  if (pro.credits < request.credit_cost) {
+    return res.status(402).json({ error: `Not enough credits. You need ${request.credit_cost} credits (current balance: ${pro.credits}).` });
+  }
+
+  db.prepare('UPDATE pro_profiles SET credits = credits - ? WHERE id = ?').run(request.credit_cost, pro.id);
+
+  const qRes = db
+    .prepare('INSERT INTO quotes (request_id, pro_id, price_estimate, message, status) VALUES (?, ?, ?, ?, ?)')
+    .run(request.id, pro.id, price_estimate.trim(), message.trim(), 'sent');
+
+  const quoteId = Number(qRes.lastInsertRowid);
+
+  if (request.status === 'open') {
+    db.prepare("UPDATE requests SET status = 'quoted' WHERE id = ?").run(request.id);
+  }
+
+  // Seed first message in conversation
+  db.prepare('INSERT INTO messages (quote_id, sender_user_id, body) VALUES (?, ?, ?)').run(
+    quoteId,
+    req.user.id,
+    `Quote submitted (${price_estimate.trim()}): ${message.trim()}`
+  );
+
+  res.status(201).json({
+    quoteId,
+    user: getFullUser(req.user.id),
+  });
+});
+
+app.get('/api/quotes/mine', authMiddleware, (req, res) => {
+  if (req.user.role !== 'pro') return res.status(403).json({ error: 'Pro account required.' });
+  const pro = db.prepare('SELECT id FROM pro_profiles WHERE user_id = ?').get(req.user.id);
+  if (!pro) return res.status(404).json({ error: 'Pro profile not found.' });
+
+  const rows = db
+    .prepare(`
+      SELECT q.*, r.title as request_title, r.service_name, r.location as request_location,
+             r.budget as request_budget, r.status as request_status, u.name as customer_name
+      FROM quotes q
+      JOIN requests r ON r.id = q.request_id
+      JOIN users u ON u.id = r.customer_id
+      WHERE q.pro_id = ?
+      ORDER BY q.created_at DESC, q.id DESC
+    `)
+    .all(pro.id);
+
+  res.json(rows);
+});
+
+app.patch('/api/quotes/:id/accept', authMiddleware, (req, res) => {
+  const quoteId = Number(req.params.id);
+  const quote = db
+    .prepare(`
+      SELECT q.*, r.customer_id, r.id as req_id
+      FROM quotes q
+      JOIN requests r ON r.id = q.request_id
+      WHERE q.id = ?
+    `)
+    .get(quoteId);
+
+  if (!quote) return res.status(404).json({ error: 'Quote not found.' });
+  if (quote.customer_id !== req.user.id) return res.status(403).json({ error: 'Not authorized.' });
+
+  db.prepare("UPDATE quotes SET status = 'accepted' WHERE id = ?").run(quoteId);
+  db.prepare("UPDATE quotes SET status = 'declined' WHERE request_id = ? AND id != ?").run(quote.req_id, quoteId);
+  db.prepare("UPDATE requests SET status = 'hired', hired_pro_id = ? WHERE id = ?").run(quote.pro_id, quote.req_id);
+  db.prepare('UPDATE pro_profiles SET hires_count = hires_count + 1 WHERE id = ?').run(quote.pro_id);
+
+  db.prepare('INSERT INTO messages (quote_id, sender_user_id, body) VALUES (?, ?, ?)').run(
+    quoteId,
+    req.user.id,
+    'I have accepted your quote and hired you for this project! Looking forward to working together.'
+  );
+
+  res.json({ ok: true });
+});
+
+// --- MESSAGING ---
+app.get('/api/conversations', authMiddleware, (req, res) => {
+  let rows = [];
+  if (req.user.role === 'customer') {
+    rows = db
+      .prepare(`
+        SELECT q.id as quote_id, q.price_estimate, q.status as quote_status,
+               r.id as request_id, r.title as request_title, r.service_name, r.status as request_status,
+               p.id as pro_id, p.business_name as counterpart_name, u.avatar_color as counterpart_color,
+               (SELECT body FROM messages m WHERE m.quote_id = q.id ORDER BY m.id DESC LIMIT 1) as last_message,
+               (SELECT created_at FROM messages m WHERE m.quote_id = q.id ORDER BY m.id DESC LIMIT 1) as last_message_at
+        FROM quotes q
+        JOIN requests r ON r.id = q.request_id
+        JOIN pro_profiles p ON p.id = q.pro_id
+        JOIN users u ON u.id = p.user_id
+        WHERE r.customer_id = ?
+        ORDER BY COALESCE(last_message_at, q.created_at) DESC
+      `)
+      .all(req.user.id);
+  } else {
+    const pro = db.prepare('SELECT id FROM pro_profiles WHERE user_id = ?').get(req.user.id);
+    if (pro) {
+      rows = db
+        .prepare(`
+          SELECT q.id as quote_id, q.price_estimate, q.status as quote_status,
+                 r.id as request_id, r.title as request_title, r.service_name, r.status as request_status,
+                 u.name as counterpart_name, u.avatar_color as counterpart_color,
+                 (SELECT body FROM messages m WHERE m.quote_id = q.id ORDER BY m.id DESC LIMIT 1) as last_message,
+                 (SELECT created_at FROM messages m WHERE m.quote_id = q.id ORDER BY m.id DESC LIMIT 1) as last_message_at
+          FROM quotes q
+          JOIN requests r ON r.id = q.request_id
+          JOIN users u ON u.id = r.customer_id
+          WHERE q.pro_id = ?
+          ORDER BY COALESCE(last_message_at, q.created_at) DESC
+        `)
+        .all(pro.id);
+    }
+  }
+  res.json(rows);
+});
+
+app.get('/api/conversations/:quoteId/messages', authMiddleware, (req, res) => {
+  const quoteId = Number(req.params.quoteId);
+  const access = db
+    .prepare(`
+      SELECT q.id, r.customer_id, p.user_id as pro_user_id
+      FROM quotes q
+      JOIN requests r ON r.id = q.request_id
+      JOIN pro_profiles p ON p.id = q.pro_id
+      WHERE q.id = ?
+    `)
+    .get(quoteId);
+
+  if (!access) return res.status(404).json({ error: 'Conversation not found' });
+  if (access.customer_id !== req.user.id && access.pro_user_id !== req.user.id) {
+    return res.status(403).json({ error: 'Not authorized' });
+  }
+
+  const msgs = db
+    .prepare(`
+      SELECT m.*, u.name as sender_name, u.role as sender_role, u.avatar_color as sender_color
+      FROM messages m
+      JOIN users u ON u.id = m.sender_user_id
+      WHERE m.quote_id = ?
+      ORDER BY m.id ASC
+    `)
+    .all(quoteId);
+
+  res.json(msgs);
+});
+
+app.post('/api/conversations/:quoteId/messages', authMiddleware, (req, res) => {
+  const quoteId = Number(req.params.quoteId);
+  const body = String(req.body?.body || '').trim();
+  if (!body) return res.status(400).json({ error: 'Message cannot be empty.' });
+
+  const access = db
+    .prepare(`
+      SELECT q.id, r.customer_id, p.user_id as pro_user_id
+      FROM quotes q
+      JOIN requests r ON r.id = q.request_id
+      JOIN pro_profiles p ON p.id = q.pro_id
+      WHERE q.id = ?
+    `)
+    .get(quoteId);
+
+  if (!access) return res.status(404).json({ error: 'Conversation not found' });
+  if (access.customer_id !== req.user.id && access.pro_user_id !== req.user.id) {
+    return res.status(403).json({ error: 'Not authorized' });
+  }
+
+  const resInsert = db
+    .prepare('INSERT INTO messages (quote_id, sender_user_id, body) VALUES (?, ?, ?)')
+    .run(quoteId, req.user.id, body);
+
+  const created = db
+    .prepare(`
+      SELECT m.*, u.name as sender_name, u.role as sender_role, u.avatar_color as sender_color
+      FROM messages m
+      JOIN users u ON u.id = m.sender_user_id
+      WHERE m.id = ?
+    `)
+    .get(Number(resInsert.lastInsertRowid));
+
+  res.status(201).json(created);
+});
+
+// --- STATIC PRODUCTION SERVING ---
+const distDir = path.join(__dirname, '..', 'dist');
+if (fs.existsSync(distDir)) {
+  app.use(express.static(distDir));
+  app.get('/{*splat}', (_req, res) => {
+    res.sendFile(path.join(distDir, 'index.html'));
+  });
+}
+
+const PORT = process.env.PORT || 3001;
+app.listen(PORT, () => {
+  console.log(`ContiList API server running on http://localhost:${PORT}`);
+});
