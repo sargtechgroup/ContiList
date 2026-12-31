@@ -51,6 +51,7 @@ export function ProDashboardPage() {
   const [photoTag, setPhotoTag] = useState('Completed Project');
   const [photoUploading, setPhotoUploading] = useState(false);
   const [photoError, setPhotoError] = useState('');
+  const [zoomLeadPhoto, setZoomLeadPhoto] = useState<string | null>(null);
 
   // Buy credits modal
   const [showPacksModal, setShowPacksModal] = useState(false);
@@ -455,6 +456,30 @@ export function ProDashboardPage() {
                             );
                           })}
                         </div>
+
+                        {lead.photos && lead.photos.length > 0 && (
+                          <div className="mb-4">
+                            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                              Customer Photos ({lead.photos.length})
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                              {lead.photos.map((ph) => (
+                                <button
+                                  key={ph.id}
+                                  type="button"
+                                  onClick={() => setZoomLeadPhoto(ph.image_url)}
+                                  className="w-16 h-16 rounded-xl overflow-hidden border border-slate-200 hover:border-blue-500 cursor-pointer"
+                                >
+                                  <img
+                                    src={ph.image_url}
+                                    alt={ph.caption || lead.title}
+                                    className="w-full h-full object-cover"
+                                  />
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
 
                         <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-slate-500 mb-4">
                           <span className="inline-flex items-center gap-1 font-medium text-slate-700">
@@ -1113,6 +1138,27 @@ export function ProDashboardPage() {
               </div>
             </form>
           </div>
+        </div>
+      )}
+
+      {/* CUSTOMER LEAD PHOTO ZOOM */}
+      {zoomLeadPhoto && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/90 flex items-center justify-center p-4"
+          onClick={() => setZoomLeadPhoto(null)}
+        >
+          <button
+            type="button"
+            onClick={() => setZoomLeadPhoto(null)}
+            className="absolute top-5 right-5 p-2 rounded-full bg-slate-900/80 text-white cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+          <img
+            src={zoomLeadPhoto}
+            alt="Customer project"
+            className="max-h-[85vh] max-w-full rounded-2xl object-contain"
+          />
         </div>
       )}
     </div>

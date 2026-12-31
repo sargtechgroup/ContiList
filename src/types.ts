@@ -85,6 +85,8 @@ export interface Quote {
   price_estimate: string;
   message: string;
   status: 'sent' | 'accepted' | 'declined';
+  decline_reason?: string;
+  counter_price?: string;
   created_at: string;
   business_name?: string;
   rating?: number;
@@ -103,6 +105,14 @@ export interface Quote {
   customer_name?: string;
 }
 
+export interface RequestPhoto {
+  id: number;
+  request_id: number;
+  image_url: string;
+  caption: string;
+  created_at: string;
+}
+
 export interface ServiceRequest {
   id: number;
   customer_id: number;
@@ -115,6 +125,7 @@ export interface ServiceRequest {
   budget: string;
   timeline: string;
   answers: Record<string, string>;
+  photos?: RequestPhoto[];
   credit_cost: number;
   status: 'open' | 'quoted' | 'hired' | 'completed' | 'cancelled';
   hired_pro_id?: number | null;

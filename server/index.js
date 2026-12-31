@@ -40,11 +40,23 @@ function maskPhone(phone = '') {
 
 const app = express();
 app.use(cors());
-app.use(express.json({ limit: '8mb' }));
+app.use(express.json({ limit: '25mb' }));
 
 const uploadsDir = path.join(__dirname, 'uploads');
 fs.mkdirSync(uploadsDir, { recursive: true });
 app.use('/uploads', express.static(uploadsDir));
+
+function saveBase64Image(imageData, prefix = 'img') {
+  if (!imageData || typeof imageData !== 'string') return null;
+  const match = imageData.match(/^data:image\/(png|jpeg|jpg|webp|gif);base64,(.+)$/i);
+  if (!match) return null;
+  const ext = match[1].toLowerCase() === 'jpeg' ? 'jpg' : match[1].toLowerCase();
+  const buffer = Buffer.from(match[2], 'base64');
+  if (buffer.length > 6 * 1024 * 1024) return null;
+  const filename = `${prefix}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.${ext}`;
+  fs.writeFileSync(path.join(uploadsDir, filename), buffer);
+  return `/uploads/${filename}`;
+}
 
 function parseJsonSafe(str, fallback = []) {
   try {
@@ -512,6 +524,7 @@ app.post('/api/requests', optionalAuth, (req, res) => {
     budget,
     timeline,
     answers = {},
+    photos = [],
     guest_name,
     guest_email,
     guest_password,
@@ -572,7 +585,32 @@ app.post('/api/requests', optionalAuth, (req, res) => {
       creditCost
     );
 
-  const created = db.prepare('SELECT * FROM requests WHERE id = ?').get(Number(rRes.lastInsertRowid));
+  const createdId = Number(rRes.lastInsertRowid);
+
+  // Save uploaded project photos (up to 6)
+  if (Array.isArray(photos) && photos.length > 0) {
+    const insertReqPhoto = db.prepare(
+      'INSERT INTO request_photos (request_id, image_url, caption) VALUES (?, ?, ?)'
+    );
+    for (const p of photos.slice(0, 6)) {
+      let url = '';
+      if (typeof p === 'string' && p.startsWith('data:image/')) {
+        url = saveBase64Image(p, `req-${createdId}`) || '';
+      } else if (p && typeof p === 'object') {
+        if (typeof p.imageData === 'string' && p.imageData.startsWith('data:image/')) {
+          url = saveBase64Image(p.imageData, `req-${createdId}`) || '';
+        } else if (typeof p.image_url === 'string' && (p.image_url.startsWith('/uploads/') || /^https?:\/\//i.test(p.image_url))) {
+          url = p.image_url;
+        }
+      }
+      if (url) {
+        insertReqPhoto.run(createdId, url, (p && typeof p === 'object' ? p.caption : '') || '');
+      }
+    }
+  }
+
+  const created = db.prepare('SELECT * FROM requests WHERE id = ?').get(createdId);
+  const createdPhotos = db.prepare('SELECT * FROM request_photos WHERE request_id = ? ORDER BY id ASC').all(createdId);
   const matchedPros = db
     .prepare(`
       SELECT p.id, p.business_name, p.rating, p.reviews_count, p.location, p.response_time, p.verified, u.avatar_color
@@ -585,7 +623,7 @@ app.post('/api/requests', optionalAuth, (req, res) => {
     .all(`%"${resolvedCategory}"%`, `%"${resolvedSlug}"%`);
 
   res.status(201).json({
-    request: { ...created, answers: parseJsonSafe(created.answers_json, {}) },
+    request: { ...created, answers: parseJsonSafe(created.answers_json, {}), photos: createdPhotos },
     matchedPros,
     auth: newAuth,
   });
@@ -609,14 +647,62 @@ app.get('/api/requests/mine', authMiddleware, (req, res) => {
       `)
       .all(r.id);
 
+    const photos = db
+      .prepare('SELECT * FROM request_photos WHERE request_id = ? ORDER BY id ASC')
+      .all(r.id);
+
     return {
       ...r,
       answers: parseJsonSafe(r.answers_json, {}),
       quotes,
+      photos,
     };
   });
 
   res.json(enriched);
+});
+
+app.post('/api/requests/:id/repost', authMiddleware, (req, res) => {
+  const reqId = Number(req.params.id);
+  const existing = db
+    .prepare('SELECT * FROM requests WHERE id = ? AND customer_id = ?')
+    .get(reqId, req.user.id);
+  if (!existing) return res.status(404).json({ error: 'Request not found.' });
+
+  const newTitle = req.body?.title ? String(req.body.title).trim() : existing.title;
+  const newBudget = req.body?.budget ? String(req.body.budget).trim() : existing.budget;
+  const newTimeline = req.body?.timeline ? String(req.body.timeline).trim() : existing.timeline;
+
+  const rRes = db
+    .prepare(`
+      INSERT INTO requests (
+        customer_id, service_slug, service_name, category_slug, title, description,
+        location, budget, timeline, answers_json, credit_cost, status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open')
+    `)
+    .run(
+      req.user.id,
+      existing.service_slug,
+      existing.service_name,
+      existing.category_slug,
+      newTitle,
+      existing.description,
+      existing.location,
+      newBudget,
+      newTimeline,
+      existing.answers_json,
+      existing.credit_cost
+    );
+
+  const newReqId = Number(rRes.lastInsertRowid);
+  const oldPhotos = db.prepare('SELECT image_url, caption FROM request_photos WHERE request_id = ?').all(reqId);
+  const insertPhoto = db.prepare('INSERT INTO request_photos (request_id, image_url, caption) VALUES (?, ?, ?)');
+  for (const ph of oldPhotos) {
+    insertPhoto.run(newReqId, ph.image_url, ph.caption || '');
+  }
+
+  const created = db.prepare('SELECT * FROM requests WHERE id = ?').get(newReqId);
+  res.status(201).json({ ok: true, request: created });
 });
 
 app.patch('/api/requests/:id/status', authMiddleware, (req, res) => {
@@ -654,9 +740,13 @@ app.get('/api/leads', authMiddleware, (req, res) => {
 
   let leads = rows.map((r) => {
     const unlocked = Boolean(r.my_quote_id);
+    const photos = db
+      .prepare('SELECT * FROM request_photos WHERE request_id = ? ORDER BY id ASC')
+      .all(r.id);
     return {
       ...r,
       answers: parseJsonSafe(r.answers_json, {}),
+      photos,
       already_quoted: unlocked,
       credit_cost_usd: Number((r.credit_cost * CREDIT_PRICE_USD).toFixed(2)),
       customer_name: unlocked ? r.customer_name : maskName(r.customer_name),
@@ -777,6 +867,53 @@ app.patch('/api/quotes/:id/accept', authMiddleware, (req, res) => {
     quoteId,
     req.user.id,
     'I have accepted your quote and hired you for this project! Looking forward to working together.'
+  );
+
+  res.json({ ok: true });
+});
+
+app.patch('/api/quotes/:id/decline', authMiddleware, (req, res) => {
+  const quoteId = Number(req.params.id);
+  const { reason = 'Did not agree with price', counter_price = '', note = '' } = req.body || {};
+
+  const quote = db
+    .prepare(`
+      SELECT q.*, r.customer_id, r.id as req_id
+      FROM quotes q
+      JOIN requests r ON r.id = q.request_id
+      WHERE q.id = ?
+    `)
+    .get(quoteId);
+
+  if (!quote) return res.status(404).json({ error: 'Quote not found.' });
+  if (quote.customer_id !== req.user.id) return res.status(403).json({ error: 'Not authorized.' });
+
+  db.prepare("UPDATE quotes SET status = 'declined', decline_reason = ?, counter_price = ? WHERE id = ?").run(
+    String(reason).trim(),
+    String(counter_price).trim(),
+    quoteId
+  );
+
+  // If no other active quotes remain, reopen the request for other pros
+  const activeCount = db
+    .prepare("SELECT COUNT(*) as c FROM quotes WHERE request_id = ? AND status IN ('sent', 'accepted')")
+    .get(quote.req_id).c;
+  if (activeCount === 0) {
+    db.prepare("UPDATE requests SET status = 'open' WHERE id = ?").run(quote.req_id);
+  }
+
+  const msgParts = [`Quote declined (${String(reason).trim()})`];
+  if (String(counter_price).trim()) {
+    msgParts.push(`Target / counter price: ${String(counter_price).trim()}`);
+  }
+  if (String(note).trim()) {
+    msgParts.push(String(note).trim());
+  }
+
+  db.prepare('INSERT INTO messages (quote_id, sender_user_id, body) VALUES (?, ?, ?)').run(
+    quoteId,
+    req.user.id,
+    msgParts.join(' — ')
   );
 
   res.json({ ok: true });

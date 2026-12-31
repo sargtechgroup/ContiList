@@ -92,8 +92,18 @@ export function initDb() {
       price_estimate TEXT NOT NULL,
       message TEXT NOT NULL,
       status TEXT NOT NULL DEFAULT 'sent' CHECK(status IN ('sent', 'accepted', 'declined')),
+      decline_reason TEXT DEFAULT '',
+      counter_price TEXT DEFAULT '',
       created_at TEXT DEFAULT (datetime('now')),
       UNIQUE(request_id, pro_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS request_photos (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      request_id INTEGER NOT NULL REFERENCES requests(id) ON DELETE CASCADE,
+      image_url TEXT NOT NULL,
+      caption TEXT DEFAULT '',
+      created_at TEXT DEFAULT (datetime('now'))
     );
 
     CREATE TABLE IF NOT EXISTS messages (
@@ -144,6 +154,15 @@ export function initDb() {
   const photoCount = db.prepare('SELECT COUNT(*) as c FROM pro_photos').get().c;
   if (photoCount === 0) {
     seedProPhotos();
+  }
+
+  // Ensure existing DBs have decline_reason & counter_price on quotes
+  const quoteCols = db.prepare('PRAGMA table_info(quotes)').all().map((c) => c.name);
+  if (!quoteCols.includes('decline_reason')) {
+    db.exec("ALTER TABLE quotes ADD COLUMN decline_reason TEXT DEFAULT ''");
+  }
+  if (!quoteCols.includes('counter_price')) {
+    db.exec("ALTER TABLE quotes ADD COLUMN counter_price TEXT DEFAULT ''");
   }
 }
 

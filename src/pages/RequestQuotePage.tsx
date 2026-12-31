@@ -11,6 +11,7 @@ import {
   Clock,
   Plus,
   X,
+  Camera,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
@@ -47,6 +48,7 @@ export function RequestQuotePage() {
   const [customDetails, setCustomDetails] = useState<Array<{ id: string; label: string; value: string }>>([]);
   const [newDetailLabel, setNewDetailLabel] = useState('');
   const [newDetailValue, setNewDetailValue] = useState('');
+  const [projectPhotos, setProjectPhotos] = useState<Array<{ id: string; imageData: string; name: string }>>([]);
 
   // Guest signup fields if not logged in
   const [guestName, setGuestName] = useState('');
@@ -133,6 +135,30 @@ export function RequestQuotePage() {
     setCustomDetails((prev) => prev.filter((item) => item.id !== id));
   };
 
+  const handleProjectPhotosChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+    const remainingSlots = Math.max(0, 6 - projectPhotos.length);
+    for (const file of files.slice(0, remainingSlots)) {
+      if (file.size > 6 * 1024 * 1024) continue;
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          setProjectPhotos((prev) => [
+            ...prev,
+            { id: `${Date.now()}-${Math.random()}`, imageData: reader.result as string, name: file.name },
+          ]);
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+    e.target.value = '';
+  };
+
+  const handleRemoveProjectPhoto = (id: string) => {
+    setProjectPhotos((prev) => prev.filter((p) => p.id !== id));
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
@@ -167,6 +193,7 @@ export function RequestQuotePage() {
           budget,
           timeline,
           answers: mergedAnswers,
+          photos: projectPhotos.map((p) => ({ imageData: p.imageData, caption: p.name })),
           guest_name: guestName,
           guest_email: guestEmail,
           guest_password: guestPassword,
@@ -597,6 +624,62 @@ export function RequestQuotePage() {
                     <Plus className="w-3.5 h-3.5" /> Add
                   </button>
                 </div>
+              </div>
+
+              {/* Project Photos Upload */}
+              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <label className="block text-sm font-semibold text-slate-800">
+                      Upload Photos of What You Need Done (optional)
+                    </label>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Add up to 6 photos (rooms, carpets, damage, yard, etc.) so pros can give accurate quotes.
+                    </p>
+                  </div>
+                  <span className="text-xs font-semibold text-slate-500 shrink-0">
+                    {projectPhotos.length}/6
+                  </span>
+                </div>
+
+                {projectPhotos.length > 0 && (
+                  <div className="grid grid-cols-3 gap-2.5">
+                    {projectPhotos.map((p) => (
+                      <div
+                        key={p.id}
+                        className="relative aspect-square rounded-xl overflow-hidden border border-slate-200 bg-white"
+                      >
+                        <img
+                          src={p.imageData}
+                          alt={p.name}
+                          className="w-full h-full object-cover"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveProjectPhoto(p.id)}
+                          className="absolute top-1.5 right-1.5 p-1 rounded-full bg-slate-900/75 hover:bg-red-600 text-white cursor-pointer"
+                          title="Remove photo"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {projectPhotos.length < 6 && (
+                  <label className="flex items-center justify-center gap-2 px-4 py-3 rounded-xl border-2 border-dashed border-slate-300 hover:border-blue-400 bg-white text-xs font-semibold text-slate-700 hover:text-blue-700 cursor-pointer transition-colors">
+                    <Camera className="w-4 h-4" />
+                    Add Project Photos (JPG, PNG, WEBP)
+                    <input
+                      type="file"
+                      multiple
+                      accept="image/png,image/jpeg,image/webp,image/gif"
+                      onChange={handleProjectPhotosChange}
+                      className="hidden"
+                    />
+                  </label>
+                )}
               </div>
 
               <div>

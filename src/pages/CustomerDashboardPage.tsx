@@ -10,10 +10,15 @@ import {
   MessageSquare,
   ShieldCheck,
   Inbox,
+  RotateCcw,
+  XCircle,
+  ThumbsDown,
+  X,
+  Camera,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
-import type { ServiceRequest } from '../types';
+import type { Quote, ServiceRequest } from '../types';
 
 const STATUS_STYLES: Record<string, string> = {
   open: 'bg-blue-50 text-blue-700 border-blue-200',
@@ -28,6 +33,16 @@ export function CustomerDashboardPage() {
   const [requests, setRequests] = useState<ServiceRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [actionMsg, setActionMsg] = useState('');
+
+  // Decline / disagree with price modal
+  const [decliningQuote, setDecliningQuote] = useState<Quote | null>(null);
+  const [declineReason, setDeclineReason] = useState('Price is too high');
+  const [counterPrice, setCounterPrice] = useState('');
+  const [declineNote, setDeclineNote] = useState('');
+  const [declining, setDeclining] = useState(false);
+
+  // Photo lightbox
+  const [zoomPhotoUrl, setZoomPhotoUrl] = useState<string | null>(null);
 
   const loadRequests = () => {
     setLoading(true);
@@ -46,22 +61,76 @@ export function CustomerDashboardPage() {
     setActionMsg('');
     try {
       await api(`/api/quotes/${quoteId}/accept`, { method: 'PATCH' });
-      setActionMsg('Quote accepted! You have hired this professional and can coordinate in Messages.');
+      setActionMsg(
+        'Quote accepted! You have hired this professional and can coordinate in Messages.'
+      );
       loadRequests();
     } catch (err) {
       setActionMsg(err instanceof Error ? err.message : 'Could not accept quote.');
     }
   };
 
-  const handleMarkComplete = async (reqId: number) => {
+  const handleDeclineSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!decliningQuote) return;
+    setDeclining(true);
+    setActionMsg('');
+    try {
+      await api(`/api/quotes/${decliningQuote.id}/decline`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          reason: declineReason,
+          counter_price: counterPrice,
+          note: declineNote,
+        }),
+      });
+      setDecliningQuote(null);
+      setCounterPrice('');
+      setDeclineNote('');
+      setActionMsg(
+        'Quote declined and your feedback was sent to the pro. Your request remains open for other quotes, or you can repost it anytime.'
+      );
+      loadRequests();
+    } catch (err) {
+      setActionMsg(err instanceof Error ? err.message : 'Could not decline quote.');
+    } finally {
+      setDeclining(false);
+    }
+  };
+
+  const handleUpdateStatus = async (reqId: number, status: 'completed' | 'cancelled' | 'open') => {
+    setActionMsg('');
     try {
       await api(`/api/requests/${reqId}/status`, {
         method: 'PATCH',
-        body: JSON.stringify({ status: 'completed' }),
+        body: JSON.stringify({ status }),
       });
+      setActionMsg(
+        status === 'cancelled'
+          ? 'Request cancelled. You can repost it anytime if you still need this service.'
+          : status === 'completed'
+          ? 'Project marked as completed!'
+          : 'Request reopened for new quotes.'
+      );
       loadRequests();
     } catch {
       // ignore
+    }
+  };
+
+  const handleRepost = async (reqId: number) => {
+    setActionMsg('');
+    try {
+      await api(`/api/requests/${reqId}/repost`, {
+        method: 'POST',
+        body: JSON.stringify({}),
+      });
+      setActionMsg(
+        'Service request reposted! New local professionals can now see your request, specs, and photos and send fresh quotes.'
+      );
+      loadRequests();
+    } catch (err) {
+      setActionMsg(err instanceof Error ? err.message : 'Could not repost request.');
     }
   };
 
@@ -73,7 +142,8 @@ export function CustomerDashboardPage() {
             Sign in to view your requests
           </h1>
           <p className="text-sm text-slate-600 mb-6">
-            Track incoming quotes, hire professionals, and message pros from your ContiList dashboard.
+            Track incoming quotes, hire or decline professionals, repost requests, and message pros
+            from your ContiList dashboard.
           </p>
           <div className="flex flex-col sm:flex-row gap-3 justify-center">
             <Link
@@ -103,7 +173,8 @@ export function CustomerDashboardPage() {
             My Service Requests
           </h1>
           <p className="text-sm text-slate-600 mt-1">
-            Compare quotes from local professionals and hire your favorite pro.
+            Compare quotes, hire a pro, decline quotes you disagree with, or repost your request
+            anytime.
           </p>
         </div>
         <Link
@@ -115,9 +186,14 @@ export function CustomerDashboardPage() {
       </div>
 
       {actionMsg && (
-        <div className="mb-6 p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-medium flex items-center gap-2">
-          <CheckCircle2 className="w-5 h-5 shrink-0" />
-          {actionMsg}
+        <div className="mb-6 p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-medium flex items-center justify-between gap-2">
+          <span className="flex items-center gap-2">
+            <CheckCircle2 className="w-5 h-5 shrink-0" />
+            {actionMsg}
+          </span>
+          <button type="button" onClick={() => setActionMsg('')} className="cursor-pointer">
+            <X className="w-4 h-4" />
+          </button>
         </div>
       )}
 
@@ -136,7 +212,8 @@ export function CustomerDashboardPage() {
             No service requests yet
           </h2>
           <p className="text-sm text-slate-600 mb-6 max-w-md mx-auto">
-            Post what you need in under 60 seconds and receive free, tailored quotes from vetted local pros.
+            Post what you need in under 60 seconds — including photos and custom details — and
+            receive free quotes from vetted local pros.
           </p>
           <Link
             to="/request"
@@ -172,15 +249,37 @@ export function CustomerDashboardPage() {
                     </h2>
                   </div>
 
-                  {req.status === 'hired' && (
+                  {/* Request Actions: Complete / Cancel / Repost */}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {req.status === 'hired' && (
+                      <button
+                        type="button"
+                        onClick={() => handleUpdateStatus(req.id, 'completed')}
+                        className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
+                      >
+                        Mark Completed
+                      </button>
+                    )}
+
+                    {(req.status === 'open' || req.status === 'quoted') && (
+                      <button
+                        type="button"
+                        onClick={() => handleUpdateStatus(req.id, 'cancelled')}
+                        className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl border border-slate-200 hover:border-red-300 hover:bg-red-50 hover:text-red-700 text-slate-600 text-xs font-semibold cursor-pointer transition-colors"
+                      >
+                        <XCircle className="w-3.5 h-3.5" /> Cancel Request
+                      </button>
+                    )}
+
                     <button
                       type="button"
-                      onClick={() => handleMarkComplete(req.id)}
-                      className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
+                      onClick={() => handleRepost(req.id)}
+                      className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 text-xs font-semibold cursor-pointer transition-colors"
+                      title="Repost this service request to get fresh quotes"
                     >
-                      Mark Project Completed
+                      <RotateCcw className="w-3.5 h-3.5" /> Repost Service
                     </button>
-                  )}
+                  </div>
                 </div>
 
                 {req.description && (
@@ -207,6 +306,31 @@ export function CustomerDashboardPage() {
                   </div>
                 )}
 
+                {/* Customer Uploaded Project Photos */}
+                {req.photos && req.photos.length > 0 && (
+                  <div className="mb-4">
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2 flex items-center gap-1">
+                      <Camera className="w-3.5 h-3.5" /> Attached Project Photos ({req.photos.length})
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {req.photos.map((ph) => (
+                        <button
+                          key={ph.id}
+                          type="button"
+                          onClick={() => setZoomPhotoUrl(ph.image_url)}
+                          className="w-20 h-20 rounded-xl overflow-hidden border border-slate-200 hover:border-blue-400 cursor-pointer transition-colors"
+                        >
+                          <img
+                            src={ph.image_url}
+                            alt={ph.caption || req.title}
+                            className="w-full h-full object-cover"
+                          />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-500">
                   <span className="inline-flex items-center gap-1">
                     <MapPin className="w-3.5 h-3.5" /> {req.location}
@@ -228,7 +352,8 @@ export function CustomerDashboardPage() {
 
                 {!req.quotes || req.quotes.length === 0 ? (
                   <p className="text-sm text-slate-500">
-                    Local professionals are reviewing your request. Quotes typically arrive within 1 hour.
+                    Local professionals are reviewing your request. Quotes typically arrive within
+                    1 hour.
                   </p>
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -238,6 +363,8 @@ export function CustomerDashboardPage() {
                         className={`bg-white rounded-2xl border p-5 flex flex-col justify-between ${
                           q.status === 'accepted'
                             ? 'border-emerald-400 ring-1 ring-emerald-400/40'
+                            : q.status === 'declined'
+                            ? 'border-slate-200 opacity-80'
                             : 'border-slate-200'
                         }`}
                       >
@@ -278,15 +405,26 @@ export function CustomerDashboardPage() {
                             </div>
                           </div>
 
-                          <p className="text-sm text-slate-600 mb-4 leading-relaxed">
+                          <p className="text-sm text-slate-600 mb-3 leading-relaxed">
                             "{q.message}"
                           </p>
+
+                          {q.status === 'declined' && (q.decline_reason || q.counter_price) && (
+                            <div className="mb-3 p-2.5 rounded-xl bg-red-50/70 border border-red-200/70 text-xs text-red-800">
+                              <strong>Declined:</strong> {q.decline_reason || 'Price disagreed'}
+                              {q.counter_price && (
+                                <span className="ml-1.5">
+                                  • Your target: <strong>{q.counter_price}</strong>
+                                </span>
+                              )}
+                            </div>
+                          )}
                         </div>
 
-                        <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-100">
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
                           <Link
                             to={`/messages?quote=${q.id}`}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700"
+                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700"
                           >
                             <MessageSquare className="w-3.5 h-3.5" /> Message
                           </Link>
@@ -295,16 +433,35 @@ export function CustomerDashboardPage() {
                             <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 text-xs font-bold">
                               <CheckCircle2 className="w-3.5 h-3.5" /> Hired
                             </span>
-                          ) : q.status === 'sent' && req.status !== 'hired' && req.status !== 'completed' ? (
-                            <button
-                              type="button"
-                              onClick={() => handleAcceptQuote(q.id)}
-                              className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer"
-                            >
-                              Hire Pro
-                            </button>
+                          ) : q.status === 'sent' &&
+                            req.status !== 'hired' &&
+                            req.status !== 'completed' &&
+                            req.status !== 'cancelled' ? (
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDecliningQuote(q);
+                                  setDeclineReason('Price is too high');
+                                  setCounterPrice('');
+                                  setDeclineNote('');
+                                }}
+                                className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-slate-200 hover:border-red-300 hover:bg-red-50 hover:text-red-700 text-slate-600 text-xs font-semibold cursor-pointer transition-colors"
+                              >
+                                <ThumbsDown className="w-3.5 h-3.5" /> Decline / Counter
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleAcceptQuote(q.id)}
+                                className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer"
+                              >
+                                Hire Pro
+                              </button>
+                            </div>
                           ) : (
-                            <span className="text-xs text-slate-400 capitalize">{q.status}</span>
+                            <span className="text-xs font-semibold text-slate-400 capitalize">
+                              {q.status}
+                            </span>
                           )}
                         </div>
                       </div>
@@ -314,6 +471,115 @@ export function CustomerDashboardPage() {
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {/* DECLINE / DISAGREE WITH PRICE MODAL */}
+      {decliningQuote && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl border border-slate-200">
+            <div className="flex items-start justify-between gap-3 mb-4">
+              <div>
+                <h2 className="font-display text-xl font-extrabold text-slate-900">
+                  Decline Quote / Disagree with Price
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {decliningQuote.business_name} quoted{' '}
+                  <strong className="text-slate-800">{decliningQuote.price_estimate}</strong>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDecliningQuote(null)}
+                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleDeclineSubmit} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Reason for declining
+                </label>
+                <select
+                  value={declineReason}
+                  onChange={(e) => setDeclineReason(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:border-blue-500"
+                >
+                  <option>Price is too high</option>
+                  <option>Outside my budget</option>
+                  <option>Need a different scope / timeline</option>
+                  <option>Chose another professional</option>
+                  <option>No longer need this service</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Your target / counter price (optional)
+                </label>
+                <input
+                  type="text"
+                  value={counterPrice}
+                  onChange={(e) => setCounterPrice(e.target.value)}
+                  placeholder="e.g. $120 flat rate or under $1,500"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-blue-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Note to pro (optional)
+                </label>
+                <textarea
+                  rows={3}
+                  value={declineNote}
+                  onChange={(e) => setDeclineNote(e.target.value)}
+                  placeholder="Let the pro know if you'd like them to revise their quote or if you're passing..."
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-blue-500"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setDecliningQuote(null)}
+                  className="px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={declining}
+                  className="px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white text-sm font-semibold cursor-pointer"
+                >
+                  {declining ? 'Declining...' : 'Decline Quote'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* PHOTO ZOOM MODAL */}
+      {zoomPhotoUrl && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/90 flex items-center justify-center p-4"
+          onClick={() => setZoomPhotoUrl(null)}
+        >
+          <button
+            type="button"
+            onClick={() => setZoomPhotoUrl(null)}
+            className="absolute top-5 right-5 p-2 rounded-full bg-slate-900/80 text-white cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+          <img
+            src={zoomPhotoUrl}
+            alt="Project photo"
+            className="max-h-[85vh] max-w-full rounded-2xl object-contain"
+          />
         </div>
       )}
     </div>
