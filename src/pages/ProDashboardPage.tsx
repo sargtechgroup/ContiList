@@ -39,6 +39,7 @@ import type {
 } from '../types';
 import { LocationAutocomplete } from '../components/LocationAutocomplete';
 import { ProFinancialsTab } from '../components/ProFinancialsTab';
+import { ProProfileEditorTab } from '../components/ProProfileEditorTab';
 
 const CREDIT_PRICE_USD = 2.5;
 
@@ -972,93 +973,15 @@ export function ProDashboardPage() {
       )}
 
       {/* EDIT PROFILE TAB */}
-      {tab === 'profile' && (
-        <form
-          onSubmit={handleSaveProfile}
-          className="max-w-2xl bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 space-y-4"
-        >
-          <h2 className="font-display text-xl font-bold text-slate-900">
-            Business Profile Settings
-          </h2>
-          {profileSaved && (
-            <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm">
-              {profileSaved}
-            </div>
-          )}
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Business Name
-            </label>
-            <input
-              type="text"
-              value={bizName}
-              onChange={(e) => setBizName(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Tagline</label>
-            <input
-              type="text"
-              value={tagline}
-              onChange={(e) => setTagline(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"
-            />
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Service Location (Canada / USA)
-              </label>
-              <LocationAutocomplete
-                value={proLocation}
-                onChange={setProLocation}
-                placeholder="City, address, ZIP or postal code"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Starting Price
-              </label>
-              <input
-                type="text"
-                value={startingPrice}
-                onChange={(e) => setStartingPrice(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"
-              />
-            </div>
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Business Website (optional)
-            </label>
-            <div className="relative">
-              <Globe className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="url"
-                value={website}
-                onChange={(e) => setWebsite(e.target.value)}
-                placeholder="https://www.yourbusiness.com"
-                className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-blue-500"
-              />
-            </div>
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Bio</label>
-            <textarea
-              rows={4}
-              value={bio}
-              onChange={(e) => setBio(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"
-            />
-          </div>
-          <button
-            type="submit"
-            className="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold cursor-pointer"
-          >
-            Save Changes
-          </button>
-        </form>
+      {tab === 'profile' && pro && (
+        <ProProfileEditorTab
+          user={user}
+          pro={pro}
+          onSaved={async () => {
+            await refreshUser();
+            loadData();
+          }}
+        />
       )}
 
       {/* BUY CREDITS MODAL */}

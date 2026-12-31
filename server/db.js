@@ -60,6 +60,16 @@ export function initDb() {
       services_json TEXT NOT NULL,
       starting_price TEXT DEFAULT '$85/hr',
       years_experience INTEGER DEFAULT 5,
+      crew_size TEXT DEFAULT 'Solo Pro',
+      emergency_service INTEGER DEFAULT 0,
+      free_estimates INTEGER DEFAULT 1,
+      license_number TEXT DEFAULT '',
+      insurance_provider TEXT DEFAULT '',
+      insurance_policy TEXT DEFAULT '',
+      business_registration TEXT DEFAULT '',
+      vetting_doc_url TEXT DEFAULT '',
+      verification_status TEXT DEFAULT 'verified',
+      vetting_notes TEXT DEFAULT '',
       response_time TEXT DEFAULT 'Under 1 hour',
       verified INTEGER DEFAULT 1,
       top_pro INTEGER DEFAULT 0,
@@ -188,10 +198,83 @@ export function initDb() {
   if (!proCols.includes('website')) {
     db.exec("ALTER TABLE pro_profiles ADD COLUMN website TEXT DEFAULT ''");
   }
+  if (!proCols.includes('crew_size')) {
+    db.exec("ALTER TABLE pro_profiles ADD COLUMN crew_size TEXT DEFAULT 'Solo Pro'");
+  }
+  if (!proCols.includes('emergency_service')) {
+    db.exec('ALTER TABLE pro_profiles ADD COLUMN emergency_service INTEGER DEFAULT 0');
+  }
+  if (!proCols.includes('free_estimates')) {
+    db.exec('ALTER TABLE pro_profiles ADD COLUMN free_estimates INTEGER DEFAULT 1');
+  }
+  if (!proCols.includes('license_number')) {
+    db.exec("ALTER TABLE pro_profiles ADD COLUMN license_number TEXT DEFAULT ''");
+  }
+  if (!proCols.includes('insurance_provider')) {
+    db.exec("ALTER TABLE pro_profiles ADD COLUMN insurance_provider TEXT DEFAULT ''");
+  }
+  if (!proCols.includes('insurance_policy')) {
+    db.exec("ALTER TABLE pro_profiles ADD COLUMN insurance_policy TEXT DEFAULT ''");
+  }
+  if (!proCols.includes('business_registration')) {
+    db.exec("ALTER TABLE pro_profiles ADD COLUMN business_registration TEXT DEFAULT ''");
+  }
+  if (!proCols.includes('vetting_doc_url')) {
+    db.exec("ALTER TABLE pro_profiles ADD COLUMN vetting_doc_url TEXT DEFAULT ''");
+  }
+  if (!proCols.includes('verification_status')) {
+    db.exec("ALTER TABLE pro_profiles ADD COLUMN verification_status TEXT DEFAULT 'verified'");
+  }
+  if (!proCols.includes('vetting_notes')) {
+    db.exec("ALTER TABLE pro_profiles ADD COLUMN vetting_notes TEXT DEFAULT ''");
+  }
+
+  // Ensure all core trade services exist even on already-seeded DBs
+  ensureTradeServices();
 
   const reqCols = db.prepare('PRAGMA table_info(requests)').all().map((c) => c.name);
   if (!reqCols.includes('company_name')) {
     db.exec("ALTER TABLE requests ADD COLUMN company_name TEXT DEFAULT ''");
+  }
+}
+
+function ensureTradeServices() {
+  const homeCat = db.prepare("SELECT id FROM categories WHERE slug = 'home-garden'").get();
+  if (!homeCat) return;
+
+  const tradeQuestions = [
+    {
+      key: 'propertyType',
+      label: 'What type of property is this for?',
+      options: ['Single-family home', 'Apartment / Condo', 'Townhouse', 'Commercial / Industrial'],
+    },
+    {
+      key: 'scope',
+      label: 'What best describes the job?',
+      options: ['Repair / Troubleshooting', 'New Installation / Replacement', 'Inspection / Maintenance', 'Full Renovation / Remodel'],
+    },
+  ];
+
+  const extraTrades = [
+    ['hvac-furnace', 'HVAC, Furnace & Heating', 1, '$150 - $4,500', 7],
+    ['general-contractor', 'General Contracting & Renovations', 1, '$1,500 - $25,000', 9],
+    ['handyman', 'Handyman & General Repairs', 1, '$95 - $400', 4],
+    ['carpentry-framing', 'Carpentry, Decks & Framing', 0, '$400 - $5,000', 6],
+    ['flooring-tile', 'Flooring, Tile & Hardwood', 0, '$800 - $6,000', 7],
+    ['drywall-plaster', 'Drywall & Plaster Repair', 0, '$250 - $1,800', 5],
+    ['concrete-masonry', 'Concrete, Driveways & Masonry', 0, '$900 - $8,000', 8],
+    ['appliance-repair', 'Appliance Repair', 0, '$110 - $350', 4],
+    ['moving-junk', 'Moving & Junk Removal', 0, '$180 - $1,200', 5],
+    ['pest-control', 'Pest Control & Wildlife', 0, '$140 - $450', 5],
+    ['locksmith', 'Locksmith & Door Security', 0, '$95 - $280', 4],
+    ['carpet-cleaning', 'Carpet Cleaning', 1, '$110 - $320', 4],
+  ];
+
+  const insertIgnore = db.prepare(
+    'INSERT OR IGNORE INTO services (category_id, slug, name, popular, avg_price, credit_cost, questions_json) VALUES (?, ?, ?, ?, ?, ?, ?)'
+  );
+  for (const [slug, name, popular, avgPrice, creditCost] of extraTrades) {
+    insertIgnore.run(homeCat.id, slug, name, popular, avgPrice, creditCost, JSON.stringify(tradeQuestions));
   }
 }
 

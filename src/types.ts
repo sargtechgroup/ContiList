@@ -24,6 +24,16 @@ export interface ProProfile {
   services: string[];
   starting_price: string;
   years_experience: number;
+  crew_size?: string;
+  emergency_service?: boolean;
+  free_estimates?: boolean;
+  license_number?: string;
+  insurance_provider?: string;
+  insurance_policy?: string;
+  business_registration?: string;
+  vetting_doc_url?: string;
+  verification_status?: 'pending' | 'verified' | 'rejected';
+  vetting_notes?: string;
   response_time: string;
   verified: boolean;
   top_pro: boolean;
@@ -33,6 +43,8 @@ export interface ProProfile {
   reviews_count: number;
   highlights: string[];
   owner_name?: string;
+  owner_email?: string;
+  user_uuid?: string;
   avatar_color?: string;
   owner_phone?: string;
   reviews?: Review[];

@@ -70,8 +70,10 @@ function hydratePro(row) {
   if (!row) return null;
   return {
     ...row,
-    verified: Boolean(row.verified),
+    verified: Boolean(row.verified) || row.verification_status === 'verified',
     top_pro: Boolean(row.top_pro),
+    emergency_service: Boolean(row.emergency_service),
+    free_estimates: row.free_estimates === undefined ? true : Boolean(row.free_estimates),
     categories: parseJsonSafe(row.categories_json, []),
     services: parseJsonSafe(row.services_json, []),
     highlights: parseJsonSafe(row.highlights_json, []),
@@ -132,7 +134,31 @@ app.get('/api/stats', (_req, res) => {
 
 // --- AUTH ---
 app.post('/api/auth/register', (req, res) => {
-  const { name, email, password, role = 'customer', phone = '', location = '', business_name, tagline, category, website = '' } = req.body || {};
+  const {
+    name,
+    email,
+    password,
+    role = 'customer',
+    phone = '',
+    location = '',
+    business_name,
+    tagline,
+    category,
+    categories = [],
+    services = [],
+    website = '',
+    starting_price = '$95/hr',
+    years_experience = 3,
+    crew_size = 'Solo Pro',
+    service_radius_miles = 25,
+    emergency_service = false,
+    free_estimates = true,
+    license_number = '',
+    insurance_provider = '',
+    insurance_policy = '',
+    business_registration = '',
+    vettingDocData = '',
+  } = req.body || {};
   if (!name || !email || !password) {
     return res.status(400).json({ error: 'Name, email, and password are required.' });
   }
@@ -158,13 +184,31 @@ app.post('/api/auth/register', (req, res) => {
 
   if (role === 'pro') {
     const bizName = (business_name || `${name.trim()} Services`).trim();
-    const catSlug = category || 'home-garden';
+    const resolvedCats =
+      Array.isArray(categories) && categories.length > 0
+        ? categories
+        : [category || 'home-garden'];
+    const resolvedServices = Array.isArray(services) ? services : [];
     const cleanWebsite = String(website || '').trim();
+    const savedDocUrl = vettingDocData ? saveBase64Image(vettingDocData, `vetting-${userId}`) || '' : '';
+
+    // Build automatic highlights from metrics/vetting
+    const highlights = [];
+    if (String(license_number).trim()) highlights.push('Licensed Pro');
+    if (String(insurance_provider).trim()) highlights.push('Insured');
+    if (emergency_service) highlights.push('24/7 Emergency');
+    if (free_estimates) highlights.push('Free Estimates');
+    if (highlights.length === 0) highlights.push('Upfront Quotes', 'Local Specialist');
+
+    // New pros start in 'pending' vetting status until reviewed in /admin
     db.prepare(`
       INSERT INTO pro_profiles (
-        user_id, business_name, tagline, bio, website, location, categories_json, services_json,
-        starting_price, years_experience, response_time, verified, top_pro, credits, highlights_json
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, 50, ?)
+        user_id, business_name, tagline, bio, website, location, service_radius_miles,
+        categories_json, services_json, starting_price, years_experience, crew_size,
+        emergency_service, free_estimates, license_number, insurance_provider,
+        insurance_policy, business_registration, vetting_doc_url, verification_status,
+        response_time, verified, top_pro, credits, highlights_json
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, 0, 0, 50, ?)
     `).run(
       userId,
       bizName,
@@ -172,12 +216,21 @@ app.post('/api/auth/register', (req, res) => {
       `Welcome to ${bizName}. We deliver reliable, high-quality service with transparent upfront quotes.`,
       cleanWebsite,
       location.trim() || 'Austin, TX',
-      JSON.stringify([catSlug]),
-      JSON.stringify([]),
-      '$85/hr',
-      3,
+      Number(service_radius_miles) || 25,
+      JSON.stringify(resolvedCats),
+      JSON.stringify(resolvedServices),
+      String(starting_price || '$95/hr').trim(),
+      Number(years_experience) || 1,
+      String(crew_size || 'Solo Pro').trim(),
+      emergency_service ? 1 : 0,
+      free_estimates ? 1 : 0,
+      String(license_number || '').trim(),
+      String(insurance_provider || '').trim(),
+      String(insurance_policy || '').trim(),
+      String(business_registration || '').trim(),
+      savedDocUrl,
       'Under 1 hour',
-      JSON.stringify(['Verified Account', 'Upfront Quotes', 'Free Estimates'])
+      JSON.stringify(highlights)
     );
   }
 
@@ -584,15 +637,50 @@ app.delete('/api/pros/me/photos/:photoId', authMiddleware, (req, res) => {
 
 app.put('/api/pros/me', authMiddleware, (req, res) => {
   if (req.user.role !== 'pro') return res.status(403).json({ error: 'Pro account required.' });
-  const { business_name, tagline, bio, website, location, starting_price, years_experience, response_time, categories, highlights } = req.body || {};
+  const {
+    business_name,
+    tagline,
+    bio,
+    website,
+    location,
+    service_radius_miles,
+    starting_price,
+    years_experience,
+    crew_size,
+    emergency_service,
+    free_estimates,
+    response_time,
+    categories,
+    services,
+    highlights,
+    license_number,
+    insurance_provider,
+    insurance_policy,
+    business_registration,
+    vettingDocData,
+    phone,
+  } = req.body || {};
 
   const current = db.prepare('SELECT * FROM pro_profiles WHERE user_id = ?').get(req.user.id);
   if (!current) return res.status(404).json({ error: 'Pro profile not found.' });
 
+  if (phone !== undefined) {
+    db.prepare('UPDATE users SET phone = ? WHERE id = ?').run(String(phone).trim(), req.user.id);
+  }
+
+  let docUrl = current.vetting_doc_url || '';
+  if (vettingDocData && typeof vettingDocData === 'string' && vettingDocData.startsWith('data:image/')) {
+    docUrl = saveBase64Image(vettingDocData, `vetting-${req.user.id}`) || docUrl;
+  }
+
   db.prepare(`
     UPDATE pro_profiles
-    SET business_name = ?, tagline = ?, bio = ?, website = ?, location = ?, starting_price = ?,
-        years_experience = ?, response_time = ?, categories_json = ?, highlights_json = ?
+    SET business_name = ?, tagline = ?, bio = ?, website = ?, location = ?,
+        service_radius_miles = ?, starting_price = ?, years_experience = ?,
+        crew_size = ?, emergency_service = ?, free_estimates = ?, response_time = ?,
+        categories_json = ?, services_json = ?, highlights_json = ?,
+        license_number = ?, insurance_provider = ?, insurance_policy = ?,
+        business_registration = ?, vetting_doc_url = ?
     WHERE user_id = ?
   `).run(
     business_name ?? current.business_name,
@@ -600,15 +688,56 @@ app.put('/api/pros/me', authMiddleware, (req, res) => {
     bio ?? current.bio,
     website !== undefined ? String(website).trim() : (current.website || ''),
     location ?? current.location,
+    service_radius_miles !== undefined ? Number(service_radius_miles) : (current.service_radius_miles || 25),
     starting_price ?? current.starting_price,
     years_experience !== undefined ? Number(years_experience) : current.years_experience,
+    crew_size ?? (current.crew_size || 'Solo Pro'),
+    emergency_service !== undefined ? (emergency_service ? 1 : 0) : (current.emergency_service || 0),
+    free_estimates !== undefined ? (free_estimates ? 1 : 0) : (current.free_estimates ?? 1),
     response_time ?? current.response_time,
     Array.isArray(categories) ? JSON.stringify(categories) : current.categories_json,
+    Array.isArray(services) ? JSON.stringify(services) : current.services_json,
     Array.isArray(highlights) ? JSON.stringify(highlights) : current.highlights_json,
+    license_number !== undefined ? String(license_number).trim() : (current.license_number || ''),
+    insurance_provider !== undefined ? String(insurance_provider).trim() : (current.insurance_provider || ''),
+    insurance_policy !== undefined ? String(insurance_policy).trim() : (current.insurance_policy || ''),
+    business_registration !== undefined ? String(business_registration).trim() : (current.business_registration || ''),
+    docUrl,
     req.user.id
   );
 
   res.json({ user: getFullUser(req.user.id) });
+});
+
+// --- ADMIN PRO VETTING QUEUE ---
+app.get('/api/admin/pros/vetting', (_req, res) => {
+  const rows = db
+    .prepare(`
+      SELECT p.*, u.uuid as user_uuid, u.name as owner_name, u.email as owner_email, u.phone as owner_phone
+      FROM pro_profiles p
+      JOIN users u ON u.id = p.user_id
+      ORDER BY CASE p.verification_status WHEN 'pending' THEN 0 WHEN 'rejected' THEN 1 ELSE 2 END, p.id DESC
+    `)
+    .all();
+  res.json(rows.map(hydratePro));
+});
+
+app.patch('/api/admin/pros/:id/vetting', (req, res) => {
+  const proId = Number(req.params.id);
+  const { status, notes = '' } = req.body || {};
+  if (!['verified', 'pending', 'rejected'].includes(status)) {
+    return res.status(400).json({ error: 'Status must be verified, pending, or rejected.' });
+  }
+  const exists = db.prepare('SELECT id FROM pro_profiles WHERE id = ?').get(proId);
+  if (!exists) return res.status(404).json({ error: 'Pro profile not found.' });
+
+  db.prepare('UPDATE pro_profiles SET verification_status = ?, verified = ?, vetting_notes = ? WHERE id = ?').run(
+    status,
+    status === 'verified' ? 1 : 0,
+    String(notes).trim(),
+    proId
+  );
+  res.json({ ok: true, status });
 });
 
 app.get('/api/pricing/credits', (_req, res) => {
@@ -909,6 +1038,7 @@ app.get('/api/leads', authMiddleware, (req, res) => {
 
   const { category = 'mine', q = '' } = req.query;
   const proCategories = parseJsonSafe(pro.categories_json, []);
+  const proServices = parseJsonSafe(pro.services_json, []);
   const rows = db
     .prepare(`
       SELECT r.*, u.name as customer_name, u.email as customer_email, u.phone as customer_phone,
@@ -944,8 +1074,12 @@ app.get('/api/leads', authMiddleware, (req, res) => {
     };
   });
 
-  if (category === 'mine' && proCategories.length > 0) {
-    leads = leads.filter((l) => proCategories.includes(l.category_slug));
+  if (category === 'mine' && (proServices.length > 0 || proCategories.length > 0)) {
+    leads = leads.filter(
+      (l) =>
+        (proServices.length > 0 && proServices.includes(l.service_slug)) ||
+        (proServices.length === 0 && proCategories.includes(l.category_slug))
+    );
   } else if (category && category !== 'all' && category !== 'mine') {
     leads = leads.filter((l) => l.category_slug === category);
   }
