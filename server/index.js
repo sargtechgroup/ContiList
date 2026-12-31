@@ -1963,6 +1963,21 @@ app.post('/api/deals/:id/claim', optionalAuth, (req, res) => {
   );
   db.prepare('UPDATE deals SET claims_count = claims_count + 1 WHERE id = ?').run(dealId);
 
+  // Pay-per-voucher-claim monetization: 2 credits ($5.00) per claimed lead (free for Priority/Growth/Agency members)
+  const proBilling = db
+    .prepare('SELECT id, credits, priority_plan FROM pro_profiles WHERE id = ?')
+    .get(deal.pro_id);
+  if (proBilling && !proBilling.priority_plan && proBilling.credits >= 2) {
+    db.prepare('UPDATE pro_profiles SET credits = credits - 2 WHERE id = ?').run(deal.pro_id);
+    db.prepare(
+      'INSERT INTO credit_transactions (pro_id, credits_delta, amount_usd, description) VALUES (?, -2, ?, ?)'
+    ).run(
+      deal.pro_id,
+      Number((2 * CREDIT_PRICE_USD).toFixed(2)),
+      `Coupon Voucher Claimed (${voucherCode}): ${deal.title}`
+    );
+  }
+
   res.status(201).json({
     voucher_code: voucherCode,
     business_name: deal.business_name,
@@ -2669,9 +2684,28 @@ app.post('/api/requests', optionalAuth, (req, res) => {
     );
   }
 
+  // Matched local coupons for this service category (company name hidden until claimed)
+  const matchedDeals = db
+    .prepare(`
+      SELECT d.id, d.title, d.description, d.discount_badge, d.original_price, d.deal_price,
+             d.location, d.featured, d.claims_count
+      FROM deals d
+      JOIN pro_profiles p ON p.id = d.pro_id
+      WHERE d.active = 1 AND p.suspended = 0 AND d.category_slug = ?
+      ORDER BY d.featured DESC, d.id DESC
+      LIMIT 4
+    `)
+    .all(resolvedCategory)
+    .map((d) => ({
+      ...d,
+      location: maskLocationToCity(d.location),
+      featured: Boolean(d.featured),
+    }));
+
   res.status(201).json({
     request: { ...created, answers: parseJsonSafe(created.answers_json, {}), photos: createdPhotos },
     matchedPros,
+    matchedDeals,
     auth: newAuth,
   });
 });
@@ -2695,7 +2729,15 @@ app.get('/api/requests/mine', authMiddleware, (req, res) => {
         WHERE q.request_id = ?
         ORDER BY q.created_at DESC
       `)
-      .all(r.id);
+      .all(r.id)
+      .map((q) => {
+        const proDeals = db
+          .prepare(
+            'SELECT id, title, discount_badge, original_price, deal_price FROM deals WHERE pro_id = ? AND active = 1 ORDER BY featured DESC, id DESC LIMIT 2'
+          )
+          .all(q.pro_id);
+        return { ...q, pro_deals: proDeals };
+      });
 
     const photos = db
       .prepare('SELECT * FROM request_photos WHERE request_id = ? ORDER BY id ASC')

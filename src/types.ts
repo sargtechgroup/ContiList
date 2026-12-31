@@ -136,6 +136,13 @@ export interface Quote {
   escrow_payout?: number;
   escrow_status?: 'held_in_escrow' | 'released' | 'refunded';
   escrow_ref?: string;
+  pro_deals?: Array<{
+    id: number;
+    title: string;
+    discount_badge: string;
+    original_price: number;
+    deal_price: number;
+  }>;
 }
 
 export interface RequestPhoto {

@@ -63,8 +63,21 @@ export function RequestQuotePage() {
   const [error, setError] = useState('');
   const [submittedData, setSubmittedData] = useState<{
     matchedPros: MatchedProSummary[];
+    matchedDeals?: Array<{
+      id: number;
+      title: string;
+      description: string;
+      discount_badge: string;
+      original_price: number;
+      deal_price: number;
+      location: string;
+      featured: boolean;
+    }>;
     serviceName: string;
   } | null>(null);
+  const [claimedVouchers, setClaimedVouchers] = useState<
+    Record<number, { voucher_code: string; business_name: string }>
+  >({});
 
   const preferredPro = searchParams.get('pro');
 
@@ -187,6 +200,16 @@ export function RequestQuotePage() {
       const resolvedTitle = title.trim() || `${serviceName} needed in ${location}`;
       const res = await api<{
         matchedPros: MatchedProSummary[];
+        matchedDeals?: Array<{
+          id: number;
+          title: string;
+          description: string;
+          discount_badge: string;
+          original_price: number;
+          deal_price: number;
+          location: string;
+          featured: boolean;
+        }>;
         auth?: { token: string; user: User } | null;
       }>('/api/requests', {
         method: 'POST',
@@ -217,6 +240,7 @@ export function RequestQuotePage() {
 
       setSubmittedData({
         matchedPros: res.matchedPros,
+        matchedDeals: res.matchedDeals || [],
         serviceName,
       });
     } catch (err) {
@@ -275,6 +299,71 @@ export function RequestQuotePage() {
                     </div>
                   </div>
                 ))}
+              </div>
+            </div>
+          )}
+
+          {submittedData.matchedDeals && submittedData.matchedDeals.length > 0 && (
+            <div className="text-left mb-8 p-5 rounded-2xl bg-amber-50/70 border border-amber-200">
+              <h2 className="text-xs font-extrabold uppercase tracking-wider text-amber-800 mb-3">
+                Matched Local Coupons Available Right Now ({submittedData.matchedDeals.length})
+              </h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {submittedData.matchedDeals.map((d) => {
+                  const claimed = claimedVouchers[d.id];
+                  return (
+                    <div
+                      key={d.id}
+                      className="p-4 rounded-xl bg-white border border-amber-200 flex flex-col justify-between gap-2.5"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2 mb-1">
+                          <span className="px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-extrabold uppercase">
+                            {d.discount_badge}
+                          </span>
+                          <span className="text-xs font-extrabold text-emerald-700">
+                            ${d.deal_price}{' '}
+                            <span className="text-slate-400 line-through font-normal">
+                              ${d.original_price}
+                            </span>
+                          </span>
+                        </div>
+                        <div className="font-bold text-sm text-slate-900">{d.title}</div>
+                        <div className="text-[11px] text-slate-500 mt-0.5">{d.location}</div>
+                      </div>
+
+                      {claimed ? (
+                        <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs">
+                          <div className="font-bold text-emerald-900">{claimed.business_name}</div>
+                          <div className="font-mono font-extrabold text-emerald-700">
+                            Voucher: {claimed.voucher_code}
+                          </div>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              const r = await api<{ voucher_code: string; business_name: string }>(
+                                `/api/deals/${d.id}/claim`,
+                                {
+                                  method: 'POST',
+                                  body: JSON.stringify({ email: user?.email || guestEmail }),
+                                }
+                              );
+                              setClaimedVouchers((prev) => ({ ...prev, [d.id]: r }));
+                            } catch {
+                              // ignore
+                            }
+                          }}
+                          className="w-full py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
+                        >
+                          Claim Free Voucher & Reveal Pro
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}

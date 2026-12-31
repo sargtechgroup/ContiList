@@ -575,6 +575,46 @@ export function CustomerDashboardPage() {
                             "{q.message}"
                           </p>
 
+                          {q.pro_deals && q.pro_deals.length > 0 && (
+                            <div className="mb-3 space-y-1.5">
+                              {q.pro_deals.map((d) => (
+                                <div
+                                  key={d.id}
+                                  className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-2 text-xs"
+                                >
+                                  <div>
+                                    <span className="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-extrabold uppercase mr-1.5">
+                                      {d.discount_badge}
+                                    </span>
+                                    <strong className="text-slate-900">{d.title}</strong>{' '}
+                                    <span className="text-emerald-700 font-bold">
+                                      (${d.deal_price})
+                                    </span>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      try {
+                                        const res = await api<{ voucher_code: string; business_name: string }>(
+                                          `/api/deals/${d.id}/claim`,
+                                          { method: 'POST', body: JSON.stringify({}) }
+                                        );
+                                        setActionMsg(
+                                          `Voucher Claimed for ${res.business_name}: ${res.voucher_code} — mention this code in Messages!`
+                                        );
+                                      } catch (err) {
+                                        setActionMsg(err instanceof Error ? err.message : 'Could not claim coupon.');
+                                      }
+                                    }}
+                                    className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold shrink-0 cursor-pointer"
+                                  >
+                                    Claim Coupon
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+
                           {q.status === 'declined' && (q.decline_reason || q.counter_price) && (
                             <div className="mb-3 p-2.5 rounded-xl bg-red-50/70 border border-red-200/70 text-xs text-red-800">
                               <strong>Declined:</strong> {q.decline_reason || 'Price disagreed'}
