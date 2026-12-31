@@ -52,6 +52,8 @@ export function Footer() {
               <li><Link to="/signup?role=pro" className="hover:text-white transition-colors">Join as a Pro</Link></li>
               <li><Link to="/pro" className="hover:text-white transition-colors">Pro Lead Marketplace</Link></li>
               <li><Link to="/enterprise" className="hover:text-white transition-colors">Enterprise, Pro OS & Fintech</Link></li>
+              <li><Link to="/global-suite" className="hover:text-white transition-colors">Global Markets & Trade Payroll</Link></li>
+              <li><Link to="/homefax" className="hover:text-white transition-colors">HomeFax & AutoFax Reports</Link></li>
               <li><Link to="/login" className="hover:text-white transition-colors">Pro Sign In</Link></li>
               <li><Link to="/messages" className="hover:text-white transition-colors">Client Messaging</Link></li>
             </ul>

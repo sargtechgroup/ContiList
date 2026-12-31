@@ -104,6 +104,28 @@ export const NA_CITIES = [
   { label: 'Anchorage, AK, USA', city: 'Anchorage', region: 'AK', country: 'US', postal: '99501' },
 ];
 
+// Phase 6 International Expansion Markets (UK, Australia & EU)
+export const INTL_CITIES = [
+  // United Kingdom
+  { label: 'London, UK', city: 'London', region: 'ENG', country: 'GB', currency: 'GBP', symbol: '£', tax: 'VAT 20%' },
+  { label: 'Manchester, UK', city: 'Manchester', region: 'ENG', country: 'GB', currency: 'GBP', symbol: '£', tax: 'VAT 20%' },
+  { label: 'Birmingham, UK', city: 'Birmingham', region: 'ENG', country: 'GB', currency: 'GBP', symbol: '£', tax: 'VAT 20%' },
+  { label: 'Edinburgh, UK', city: 'Edinburgh', region: 'SCT', country: 'GB', currency: 'GBP', symbol: '£', tax: 'VAT 20%' },
+  { label: 'Bristol, UK', city: 'Bristol', region: 'ENG', country: 'GB', currency: 'GBP', symbol: '£', tax: 'VAT 20%' },
+  // Australia
+  { label: 'Sydney, NSW, Australia', city: 'Sydney', region: 'NSW', country: 'AU', currency: 'AUD', symbol: 'A$', tax: 'GST 10%' },
+  { label: 'Melbourne, VIC, Australia', city: 'Melbourne', region: 'VIC', country: 'AU', currency: 'AUD', symbol: 'A$', tax: 'GST 10%' },
+  { label: 'Brisbane, QLD, Australia', city: 'Brisbane', region: 'QLD', country: 'AU', currency: 'AUD', symbol: 'A$', tax: 'GST 10%' },
+  { label: 'Perth, WA, Australia', city: 'Perth', region: 'WA', country: 'AU', currency: 'AUD', symbol: 'A$', tax: 'GST 10%' },
+  { label: 'Adelaide, SA, Australia', city: 'Adelaide', region: 'SA', country: 'AU', currency: 'AUD', symbol: 'A$', tax: 'GST 10%' },
+  // European Union
+  { label: 'Dublin, Ireland', city: 'Dublin', region: 'IE', country: 'IE', currency: 'EUR', symbol: '€', tax: 'VAT 23%' },
+  { label: 'Berlin, Germany', city: 'Berlin', region: 'DE', country: 'DE', currency: 'EUR', symbol: '€', tax: 'VAT 19%' },
+  { label: 'Amsterdam, Netherlands', city: 'Amsterdam', region: 'NL', country: 'NL', currency: 'EUR', symbol: '€', tax: 'VAT 21%' },
+  { label: 'Paris, France', city: 'Paris', region: 'FR', country: 'FR', currency: 'EUR', symbol: '€', tax: 'VAT 20%' },
+  { label: 'Madrid, Spain', city: 'Madrid', region: 'ES', country: 'ES', currency: 'EUR', symbol: '€', tax: 'VAT 21%' },
+];
+
 const STATE_ABBR = {
   // Canada provinces & territories
   Alberta: 'AB',

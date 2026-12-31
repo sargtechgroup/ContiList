@@ -568,6 +568,63 @@ export function initDb() {
       status TEXT NOT NULL DEFAULT 'pre_approved',
       created_at TEXT DEFAULT (datetime('now'))
     );
+
+    CREATE TABLE IF NOT EXISTS intl_region_launches (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      country_code TEXT NOT NULL,
+      city TEXT NOT NULL,
+      currency TEXT NOT NULL DEFAULT 'GBP',
+      tax_label TEXT NOT NULL DEFAULT 'VAT',
+      partner_org TEXT DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'active',
+      created_at TEXT DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS payroll_crew (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      pro_id INTEGER NOT NULL REFERENCES pro_profiles(id) ON DELETE CASCADE,
+      full_name TEXT NOT NULL,
+      email TEXT DEFAULT '',
+      worker_type TEXT NOT NULL DEFAULT 'subcontractor' CHECK(worker_type IN ('employee', 'subcontractor')),
+      tax_form TEXT NOT NULL DEFAULT 'T4A' CHECK(tax_form IN ('T4A', '1099-NEC', 'T4', 'W-2')),
+      hourly_rate_usd REAL NOT NULL DEFAULT 35,
+      ytd_paid_usd REAL NOT NULL DEFAULT 0,
+      created_at TEXT DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS payroll_runs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      pro_id INTEGER NOT NULL REFERENCES pro_profiles(id) ON DELETE CASCADE,
+      crew_count INTEGER NOT NULL DEFAULT 1,
+      gross_payroll_usd REAL NOT NULL,
+      platform_fee_usd REAL NOT NULL,
+      period_label TEXT NOT NULL,
+      created_at TEXT DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS service_history_records (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      asset_type TEXT NOT NULL DEFAULT 'home' CHECK(asset_type IN ('home', 'vehicle')),
+      asset_identifier TEXT NOT NULL,
+      service_name TEXT NOT NULL,
+      summary TEXT NOT NULL,
+      performed_by TEXT DEFAULT 'Verified ContiList Pro',
+      verified_cost_usd REAL DEFAULT 0,
+      service_date TEXT NOT NULL,
+      created_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at TEXT DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS homefax_orders (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      asset_type TEXT NOT NULL DEFAULT 'home',
+      asset_identifier TEXT NOT NULL,
+      price_usd REAL NOT NULL DEFAULT 29,
+      report_ref TEXT NOT NULL UNIQUE,
+      created_at TEXT DEFAULT (datetime('now'))
+    );
   `);
 
   // Ensure all real trade services & auto services exist
@@ -1019,6 +1076,10 @@ function seedDefaultFeatureFlags() {
     ['enterprise_slas', 'National Enterprise & Franchise SLAs', 'Phase 5 — $20M Scale', 'Multi-region REIT, hotel & franchise maintenance contracts (/enterprise).', 0],
     ['home_auto_warranty', 'Home & Auto Warranty Protection Plans ($59/mo)', 'Phase 5 — $20M Scale', 'Full home systems & powertrain protection plans (/enterprise).', 0],
     ['pro_working_capital', 'Pro Working Capital & Van/Tool Financing', 'Phase 5 — $20M Scale', '1-click $5K–$100K working capital offers for verified pros (/enterprise).', 0],
+    // Phase 6 ($100M+ Scale — Active by default for the 3 built modules, toggleable in /admin)
+    ['intl_expansion', 'International Expansion (UK, Australia & EU)', 'Phase 6 — $100M+ Scale', 'Multi-currency (GBP/AUD/EUR), VAT/GST & UK/AU/EU launch hub (/global-suite).', 1],
+    ['contractor_payroll', 'Contractor Payroll & 1099/T4A Automation ($49/mo + $8/tech)', 'Phase 6 — $100M+ Scale', 'Trade crew payroll runs & CRA T4A / IRS 1099-NEC tax exports (/global-suite).', 1],
+    ['homefax_reports', 'Verified Home & Vehicle History Reports ("HomeFax")', 'Phase 6 — $100M+ Scale', 'Verified property & VIN service history ledger ($29–$49/report) (/homefax).', 1],
   ];
 
   const ins = db.prepare(

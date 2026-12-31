@@ -16,7 +16,7 @@ import {
   adminMiddleware,
   optionalAuth,
 } from './auth.js';
-import { NA_CITIES, searchLocationsNA, reverseGeocodeNA, detectLocationByIp } from './locations.js';
+import { NA_CITIES, INTL_CITIES, searchLocationsNA, reverseGeocodeNA, detectLocationByIp } from './locations.js';
 import {
   securityHeaders,
   createRateLimiter,
@@ -4021,6 +4021,127 @@ app.post('/api/phase5/capital/apply', authMiddleware, requireFeatureFlag('pro_wo
     .prepare('INSERT INTO capital_applications (pro_id, requested_amount_usd, origination_fee_usd, purpose, status) VALUES (?, ?, ?, ?, ?)')
     .run(pro.id, amount, fee, purpose, 'pre_approved');
   res.status(201).json(db.prepare('SELECT * FROM capital_applications WHERE id = ?').get(Number(ins.lastInsertRowid)));
+});
+
+// --- PHASE 6 ($100M+ SCALE): INTERNATIONAL EXPANSION (UK, AUSTRALIA & EU) ---
+app.get('/api/phase6/intl/markets', requireFeatureFlag('intl_expansion'), (_req, res) => {
+  const launches = db.prepare('SELECT * FROM intl_region_launches ORDER BY id DESC LIMIT 50').all();
+  res.json({
+    currencies: [
+      { code: 'CAD', symbol: 'C$', region: 'Canada', tax: 'GST/HST' },
+      { code: 'USD', symbol: '$', region: 'United States', tax: 'State Sales Tax' },
+      { code: 'GBP', symbol: '£', region: 'United Kingdom', tax: 'VAT 20%' },
+      { code: 'AUD', symbol: 'A$', region: 'Australia', tax: 'GST 10%' },
+      { code: 'EUR', symbol: '€', region: 'European Union', tax: 'VAT 19–23%' },
+    ],
+    cities: INTL_CITIES,
+    launches,
+  });
+});
+
+app.post('/api/phase6/intl/launch', authMiddleware, requireFeatureFlag('intl_expansion'), (req, res) => {
+  const { city, partner_org = '' } = req.body || {};
+  const found = INTL_CITIES.find((c) => c.label === city || c.city.toLowerCase() === String(city || '').toLowerCase());
+  if (!found) return res.status(400).json({ error: 'Select a supported UK, Australia, or EU city.' });
+  const ins = db
+    .prepare('INSERT INTO intl_region_launches (user_id, country_code, city, currency, tax_label, partner_org, status) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .run(req.user.id, found.country, found.label, found.currency, found.tax, clampText(partner_org, 120), 'active');
+  res.status(201).json(db.prepare('SELECT * FROM intl_region_launches WHERE id = ?').get(Number(ins.lastInsertRowid)));
+});
+
+// --- PHASE 6 ($100M+ SCALE): CONTRACTOR PAYROLL & 1099/T4A AUTOMATION ($49/MO + $8/TECH) ---
+app.get('/api/phase6/payroll/me', authMiddleware, requireFeatureFlag('contractor_payroll'), (req, res) => {
+  const pro = db.prepare('SELECT id FROM pro_profiles WHERE user_id = ?').get(req.user.id);
+  if (!pro) return res.json({ crew: [], runs: [], monthlyPlatformFeeUsd: 49 });
+  const crew = db.prepare('SELECT * FROM payroll_crew WHERE pro_id = ? ORDER BY id DESC').all(pro.id);
+  const runs = db.prepare('SELECT * FROM payroll_runs WHERE pro_id = ? ORDER BY id DESC LIMIT 25').all(pro.id);
+  const monthlyPlatformFeeUsd = 49 + crew.length * 8;
+  res.json({ crew, runs, monthlyPlatformFeeUsd });
+});
+
+app.post('/api/phase6/payroll/crew', authMiddleware, requireFeatureFlag('contractor_payroll'), (req, res) => {
+  if (req.user.role !== 'pro') return res.status(403).json({ error: 'Pro account required.' });
+  const pro = db.prepare('SELECT id FROM pro_profiles WHERE user_id = ?').get(req.user.id);
+  if (!pro) return res.status(404).json({ error: 'Pro not found.' });
+  const { full_name, email = '', worker_type = 'subcontractor', tax_form = 'T4A', hourly_rate_usd = 35 } = req.body || {};
+  if (!full_name) return res.status(400).json({ error: 'Worker full name is required.' });
+  const safeType = worker_type === 'employee' ? 'employee' : 'subcontractor';
+  const safeForm = ['T4A', '1099-NEC', 'T4', 'W-2'].includes(tax_form) ? tax_form : 'T4A';
+  const ins = db
+    .prepare('INSERT INTO payroll_crew (pro_id, full_name, email, worker_type, tax_form, hourly_rate_usd) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(pro.id, clampText(full_name, 100), clampText(email, 140), safeType, safeForm, Math.max(15, Number(hourly_rate_usd) || 35));
+  res.status(201).json(db.prepare('SELECT * FROM payroll_crew WHERE id = ?').get(Number(ins.lastInsertRowid)));
+});
+
+app.post('/api/phase6/payroll/run', authMiddleware, requireFeatureFlag('contractor_payroll'), (req, res) => {
+  if (req.user.role !== 'pro') return res.status(403).json({ error: 'Pro account required.' });
+  const pro = db.prepare('SELECT id FROM pro_profiles WHERE user_id = ?').get(req.user.id);
+  if (!pro) return res.status(404).json({ error: 'Pro not found.' });
+  const { hours_per_worker = 40, period_label = 'Bi-Weekly Payrun' } = req.body || {};
+  const crew = db.prepare('SELECT * FROM payroll_crew WHERE pro_id = ?').all(pro.id);
+  if (crew.length === 0) return res.status(400).json({ error: 'Add at least 1 crew member or subcontractor first.' });
+  const hrs = Math.min(Math.max(Number(hours_per_worker) || 40, 1), 200);
+  let grossTotal = 0;
+  const updCrew = db.prepare('UPDATE payroll_crew SET ytd_paid_usd = ytd_paid_usd + ? WHERE id = ?');
+  for (const w of crew) {
+    const pay = Number((Number(w.hourly_rate_usd) * hrs).toFixed(2));
+    grossTotal += pay;
+    updCrew.run(pay, w.id);
+  }
+  const platformFee = 49 + crew.length * 8;
+  const ins = db
+    .prepare('INSERT INTO payroll_runs (pro_id, crew_count, gross_payroll_usd, platform_fee_usd, period_label) VALUES (?, ?, ?, ?, ?)')
+    .run(pro.id, crew.length, Number(grossTotal.toFixed(2)), platformFee, clampText(period_label, 80));
+  res.status(201).json(db.prepare('SELECT * FROM payroll_runs WHERE id = ?').get(Number(ins.lastInsertRowid)));
+});
+
+// --- PHASE 6 ($100M+ SCALE): VERIFIED HOME & VEHICLE SERVICE HISTORY ("HOMEFAX") ---
+app.get('/api/phase6/homefax/search', requireFeatureFlag('homefax_reports'), (req, res) => {
+  const q = clampText(req.query?.q || '', 120);
+  const type = req.query?.type === 'vehicle' ? 'vehicle' : 'home';
+  if (!q) return res.json({ records: [], count: 0 });
+  const rows = db
+    .prepare('SELECT * FROM service_history_records WHERE asset_type = ? AND LOWER(asset_identifier) LIKE LOWER(?) ORDER BY service_date DESC, id DESC LIMIT 50')
+    .all(type, `%${q}%`);
+  res.json({ records: rows, count: rows.length });
+});
+
+app.post('/api/phase6/homefax/records', authMiddleware, requireFeatureFlag('homefax_reports'), (req, res) => {
+  const { asset_type = 'home', asset_identifier, service_name, summary, verified_cost_usd = 0, service_date } = req.body || {};
+  if (!asset_identifier || !service_name || !summary) {
+    return res.status(400).json({ error: 'Property address/VIN, service name, and summary are required.' });
+  }
+  const pro = db.prepare('SELECT business_name FROM pro_profiles WHERE user_id = ?').get(req.user.id);
+  const performer = pro?.business_name || req.user.name || 'Verified ContiList Pro';
+  const ins = db
+    .prepare('INSERT INTO service_history_records (asset_type, asset_identifier, service_name, summary, performed_by, verified_cost_usd, service_date, created_by_user_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(
+      asset_type === 'vehicle' ? 'vehicle' : 'home',
+      clampText(asset_identifier, 140),
+      clampText(service_name, 100),
+      clampText(summary, 400),
+      clampText(performer, 120),
+      Math.max(0, Number(verified_cost_usd) || 0),
+      clampText(service_date || new Date().toISOString().slice(0, 10), 20),
+      req.user.id
+    );
+  res.status(201).json(db.prepare('SELECT * FROM service_history_records WHERE id = ?').get(Number(ins.lastInsertRowid)));
+});
+
+app.get('/api/phase6/homefax/orders', authMiddleware, requireFeatureFlag('homefax_reports'), (req, res) => {
+  res.json(db.prepare('SELECT * FROM homefax_orders WHERE user_id = ? ORDER BY id DESC LIMIT 30').all(req.user.id));
+});
+
+app.post('/api/phase6/homefax/orders', authMiddleware, requireFeatureFlag('homefax_reports'), (req, res) => {
+  const { asset_type = 'home', asset_identifier, tier = 'standard' } = req.body || {};
+  const cleanId = clampText(asset_identifier, 140);
+  if (!cleanId) return res.status(400).json({ error: 'Property address or VIN is required.' });
+  const priceUsd = tier === 'lender_certified' ? 49 : 29;
+  const ref = `HFX-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+  const ins = db
+    .prepare('INSERT INTO homefax_orders (user_id, asset_type, asset_identifier, price_usd, report_ref) VALUES (?, ?, ?, ?, ?)')
+    .run(req.user.id, asset_type === 'vehicle' ? 'vehicle' : 'home', cleanId, priceUsd, ref);
+  res.status(201).json(db.prepare('SELECT * FROM homefax_orders WHERE id = ?').get(Number(ins.lastInsertRowid)));
 });
 
 // --- DYNAMIC SEO XML SITEMAP (ALL SERVICES x 100 CANADA & USA CITIES) & ROBOTS.TXT ---
