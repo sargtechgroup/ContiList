@@ -44,6 +44,7 @@ export function RequestQuotePage() {
   const [budget, setBudget] = useState('$250 - $750');
   const [location, setLocation] = useState(searchParams.get('location') || user?.location || 'Austin, TX 78701');
   const [title, setTitle] = useState('');
+  const [companyName, setCompanyName] = useState('');
   const [description, setDescription] = useState('');
   const [customDetails, setCustomDetails] = useState<Array<{ id: string; label: string; value: string }>>([]);
   const [newDetailLabel, setNewDetailLabel] = useState('');
@@ -191,6 +192,7 @@ export function RequestQuotePage() {
           service_name: serviceName,
           category_slug: selectedService?.category_slug,
           title: resolvedTitle,
+          company_name: companyName,
           description: preferredPro
             ? `[Requested with preference for ${preferredPro}] ${description}`
             : description,
@@ -544,6 +546,19 @@ export function RequestQuotePage() {
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder={`e.g. ${selectedService?.name || 'Service'} needed for my home`}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-semibold text-slate-800 mb-1.5">
+                  Company / Business Name (optional — for commercial jobs)
+                </label>
+                <input
+                  type="text"
+                  value={companyName}
+                  onChange={(e) => setCompanyName(e.target.value)}
+                  placeholder="Leave blank for personal/home projects (masked until a pro quotes)"
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
                 />
               </div>

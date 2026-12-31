@@ -80,7 +80,7 @@ function hydratePro(row) {
 
 function getFullUser(userId) {
   const user = db
-    .prepare('SELECT id, name, email, role, phone, location, avatar_color, created_at FROM users WHERE id = ?')
+    .prepare('SELECT id, uuid, name, email, role, phone, location, avatar_color, created_at FROM users WHERE id = ?')
     .get(userId);
   if (!user) return null;
   let proProfile = null;
@@ -132,7 +132,7 @@ app.get('/api/stats', (_req, res) => {
 
 // --- AUTH ---
 app.post('/api/auth/register', (req, res) => {
-  const { name, email, password, role = 'customer', phone = '', location = '', business_name, tagline, category } = req.body || {};
+  const { name, email, password, role = 'customer', phone = '', location = '', business_name, tagline, category, website = '' } = req.body || {};
   if (!name || !email || !password) {
     return res.status(400).json({ error: 'Name, email, and password are required.' });
   }
@@ -148,26 +148,29 @@ app.post('/api/auth/register', (req, res) => {
   const colors = ['#2563eb', '#4f46e5', '#059669', '#0284c7', '#7c3aed', '#ea580c', '#db2777'];
   const avatarColor = colors[Math.floor(Math.random() * colors.length)];
   const passwordHash = bcrypt.hashSync(String(password), 8);
+  const newUuid = crypto.randomUUID();
 
   const uRes = db
-    .prepare('INSERT INTO users (name, email, password_hash, role, phone, location, avatar_color) VALUES (?, ?, ?, ?, ?, ?, ?)')
-    .run(name.trim(), normalizedEmail, passwordHash, role, phone.trim(), location.trim() || 'Austin, TX', avatarColor);
+    .prepare('INSERT INTO users (uuid, name, email, password_hash, role, phone, location, avatar_color) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(newUuid, name.trim(), normalizedEmail, passwordHash, role, phone.trim(), location.trim() || 'Austin, TX', avatarColor);
 
   const userId = Number(uRes.lastInsertRowid);
 
   if (role === 'pro') {
     const bizName = (business_name || `${name.trim()} Services`).trim();
     const catSlug = category || 'home-garden';
+    const cleanWebsite = String(website || '').trim();
     db.prepare(`
       INSERT INTO pro_profiles (
-        user_id, business_name, tagline, bio, location, categories_json, services_json,
+        user_id, business_name, tagline, bio, website, location, categories_json, services_json,
         starting_price, years_experience, response_time, verified, top_pro, credits, highlights_json
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, 50, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, 50, ?)
     `).run(
       userId,
       bizName,
       (tagline || 'Trusted local professional on ContiList').trim(),
       `Welcome to ${bizName}. We deliver reliable, high-quality service with transparent upfront quotes.`,
+      cleanWebsite,
       location.trim() || 'Austin, TX',
       JSON.stringify([catSlug]),
       JSON.stringify([]),
@@ -581,20 +584,21 @@ app.delete('/api/pros/me/photos/:photoId', authMiddleware, (req, res) => {
 
 app.put('/api/pros/me', authMiddleware, (req, res) => {
   if (req.user.role !== 'pro') return res.status(403).json({ error: 'Pro account required.' });
-  const { business_name, tagline, bio, location, starting_price, years_experience, response_time, categories, highlights } = req.body || {};
+  const { business_name, tagline, bio, website, location, starting_price, years_experience, response_time, categories, highlights } = req.body || {};
 
   const current = db.prepare('SELECT * FROM pro_profiles WHERE user_id = ?').get(req.user.id);
   if (!current) return res.status(404).json({ error: 'Pro profile not found.' });
 
   db.prepare(`
     UPDATE pro_profiles
-    SET business_name = ?, tagline = ?, bio = ?, location = ?, starting_price = ?,
+    SET business_name = ?, tagline = ?, bio = ?, website = ?, location = ?, starting_price = ?,
         years_experience = ?, response_time = ?, categories_json = ?, highlights_json = ?
     WHERE user_id = ?
   `).run(
     business_name ?? current.business_name,
     tagline ?? current.tagline,
     bio ?? current.bio,
+    website !== undefined ? String(website).trim() : (current.website || ''),
     location ?? current.location,
     starting_price ?? current.starting_price,
     years_experience !== undefined ? Number(years_experience) : current.years_experience,
@@ -693,6 +697,7 @@ app.post('/api/requests', optionalAuth, (req, res) => {
     category_slug,
     title,
     description,
+    company_name = '',
     location,
     budget,
     timeline,
@@ -721,8 +726,8 @@ app.post('/api/requests', optionalAuth, (req, res) => {
     } else {
       const hash = bcrypt.hashSync(String(guest_password || 'contilist123'), 8);
       const uRes = db
-        .prepare('INSERT INTO users (name, email, password_hash, role, location, avatar_color) VALUES (?, ?, ?, ?, ?, ?)')
-        .run(guest_name.trim(), normalizedEmail, hash, 'customer', location.trim(), '#2563eb');
+        .prepare('INSERT INTO users (uuid, name, email, password_hash, role, location, avatar_color) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .run(crypto.randomUUID(), guest_name.trim(), normalizedEmail, hash, 'customer', location.trim(), '#2563eb');
       customerId = Number(uRes.lastInsertRowid);
       const fullUser = getFullUser(customerId);
       newAuth = { token: signToken(fullUser), user: fullUser };
@@ -740,9 +745,9 @@ app.post('/api/requests', optionalAuth, (req, res) => {
   const rRes = db
     .prepare(`
       INSERT INTO requests (
-        customer_id, service_slug, service_name, category_slug, title, description,
+        customer_id, service_slug, service_name, category_slug, title, description, company_name,
         location, budget, timeline, answers_json, credit_cost, status
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open')
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open')
     `)
     .run(
       customerId,
@@ -751,6 +756,7 @@ app.post('/api/requests', optionalAuth, (req, res) => {
       resolvedCategory,
       title.trim(),
       (description || '').trim(),
+      String(company_name || '').trim(),
       location.trim(),
       budget || 'Flexible / Need quotes',
       timeline || 'Flexible',
@@ -927,6 +933,11 @@ app.get('/api/leads', authMiddleware, (req, res) => {
       already_quoted: unlocked,
       credit_cost_usd: Number((r.credit_cost * CREDIT_PRICE_USD).toFixed(2)),
       customer_name: unlocked ? r.customer_name : maskName(r.customer_name),
+      company_name: r.company_name
+        ? unlocked
+          ? r.company_name
+          : 'Commercial / Business Client (Unlock to view)'
+        : '',
       customer_email: unlocked ? r.customer_email : maskEmail(r.customer_email),
       customer_phone: unlocked ? (r.customer_phone || 'Provided in chat') : maskPhone(r.customer_phone),
     };

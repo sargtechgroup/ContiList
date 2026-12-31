@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import bcrypt from 'bcryptjs';
@@ -14,6 +15,7 @@ export function initDb() {
   db.exec(`
     CREATE TABLE IF NOT EXISTS users (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
+      uuid TEXT UNIQUE,
       name TEXT NOT NULL,
       email TEXT NOT NULL UNIQUE,
       password_hash TEXT NOT NULL,
@@ -51,6 +53,7 @@ export function initDb() {
       business_name TEXT NOT NULL,
       tagline TEXT NOT NULL,
       bio TEXT NOT NULL,
+      website TEXT DEFAULT '',
       location TEXT NOT NULL,
       service_radius_miles INTEGER DEFAULT 25,
       categories_json TEXT NOT NULL,
@@ -75,6 +78,7 @@ export function initDb() {
       category_slug TEXT NOT NULL,
       title TEXT NOT NULL,
       description TEXT NOT NULL,
+      company_name TEXT DEFAULT '',
       location TEXT NOT NULL,
       budget TEXT NOT NULL,
       timeline TEXT NOT NULL,
@@ -167,6 +171,27 @@ export function initDb() {
   }
   if (!quoteCols.includes('final_amount')) {
     db.exec('ALTER TABLE quotes ADD COLUMN final_amount REAL');
+  }
+
+  // Ensure existing DBs have uuid on users, website on pro_profiles, company_name on requests
+  const userCols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
+  if (!userCols.includes('uuid')) {
+    db.exec('ALTER TABLE users ADD COLUMN uuid TEXT');
+  }
+  const missingUuids = db.prepare("SELECT id FROM users WHERE uuid IS NULL OR uuid = ''").all();
+  const setUuid = db.prepare('UPDATE users SET uuid = ? WHERE id = ?');
+  for (const row of missingUuids) {
+    setUuid.run(crypto.randomUUID(), row.id);
+  }
+
+  const proCols = db.prepare('PRAGMA table_info(pro_profiles)').all().map((c) => c.name);
+  if (!proCols.includes('website')) {
+    db.exec("ALTER TABLE pro_profiles ADD COLUMN website TEXT DEFAULT ''");
+  }
+
+  const reqCols = db.prepare('PRAGMA table_info(requests)').all().map((c) => c.name);
+  if (!reqCols.includes('company_name')) {
+    db.exec("ALTER TABLE requests ADD COLUMN company_name TEXT DEFAULT ''");
   }
 }
 

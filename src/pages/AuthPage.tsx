@@ -16,6 +16,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
   const [password, setPassword] = useState('');
   const [location, setLocation] = useState('Austin, TX');
   const [businessName, setBusinessName] = useState('');
+  const [website, setWebsite] = useState('');
   const [tagline, setTagline] = useState('');
   const [category, setCategory] = useState('home-garden');
 
@@ -38,6 +39,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
           role,
           location,
           business_name: businessName,
+          website,
           tagline,
           category,
         });
@@ -231,6 +233,18 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
                   <option value="tech-it">Tech & IT Support</option>
                   <option value="legal-financial">Legal & Financial</option>
                 </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Business Website (optional)
+                </label>
+                <input
+                  type="url"
+                  value={website}
+                  onChange={(e) => setWebsite(e.target.value)}
+                  placeholder="https://www.yourbusiness.com"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-blue-500"
+                />
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">

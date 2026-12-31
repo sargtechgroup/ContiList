@@ -167,8 +167,12 @@ export function Navbar() {
                   <div className="text-xs font-semibold text-slate-900 max-w-[110px] truncate">
                     {user.name}
                   </div>
-                  <div className="text-[11px] text-slate-500 capitalize">
-                    {user.role === 'pro' ? 'Verified Pro' : 'Customer'}
+                  <div
+                    className="text-[10px] text-slate-500 font-mono truncate max-w-[125px] cursor-pointer hover:text-blue-600"
+                    title={`Account UUID: ${user.uuid} (click to copy)`}
+                    onClick={() => user.uuid && navigator.clipboard?.writeText(user.uuid)}
+                  >
+                    ID: {user.uuid ? `${user.uuid.slice(0, 8)}…` : `#${user.id}`}
                   </div>
                 </div>
                 <button

@@ -14,6 +14,8 @@ import {
   X,
   ChevronLeft,
   ChevronRight,
+  Globe,
+  ExternalLink,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
@@ -159,6 +161,18 @@ export function ProProfilePage() {
                     <Briefcase className="w-4 h-4 text-slate-400" />
                     {pro.years_experience} yrs experience
                   </span>
+                  {pro.website && (
+                    <a
+                      href={pro.website.startsWith('http') ? pro.website : `https://${pro.website}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 font-semibold text-blue-600 hover:text-blue-700"
+                    >
+                      <Globe className="w-4 h-4" />
+                      Visit Website
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  )}
                 </div>
               </div>
             </div>

@@ -15,6 +15,7 @@ import {
   ThumbsDown,
   X,
   Camera,
+  Copy,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
@@ -43,6 +44,7 @@ export function CustomerDashboardPage() {
 
   // Photo lightbox
   const [zoomPhotoUrl, setZoomPhotoUrl] = useState<string | null>(null);
+  const [copiedUuid, setCopiedUuid] = useState(false);
 
   const loadRequests = () => {
     setLoading(true);
@@ -176,6 +178,22 @@ export function CustomerDashboardPage() {
             Compare quotes, hire a pro, decline quotes you disagree with, or repost your request
             anytime.
           </p>
+          {user.uuid && (
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard?.writeText(user.uuid);
+                setCopiedUuid(true);
+                setTimeout(() => setCopiedUuid(false), 1800);
+              }}
+              className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-[11px] font-mono text-slate-600 cursor-pointer"
+              title="Click to copy your Account UUID"
+            >
+              <span>Account UUID: {user.uuid}</span>
+              <Copy className="w-3 h-3 text-slate-400" />
+              {copiedUuid && <span className="text-emerald-600 font-sans font-semibold">Copied!</span>}
+            </button>
+          )}
         </div>
         <Link
           to="/request"

@@ -1,5 +1,6 @@
 export interface User {
   id: number;
+  uuid: string;
   name: string;
   email: string;
   role: 'customer' | 'pro';
@@ -16,6 +17,7 @@ export interface ProProfile {
   business_name: string;
   tagline: string;
   bio: string;
+  website?: string;
   location: string;
   service_radius_miles: number;
   categories: string[];
@@ -121,6 +123,7 @@ export interface ServiceRequest {
   category_slug: string;
   title: string;
   description: string;
+  company_name?: string;
   location: string;
   budget: string;
   timeline: string;
