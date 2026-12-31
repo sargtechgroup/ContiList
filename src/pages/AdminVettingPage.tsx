@@ -28,6 +28,7 @@ import { AdminCatalogTab } from '../components/AdminCatalogTab';
 import { AdminSecurityTab } from '../components/AdminSecurityTab';
 import { AdminRoadmapTab } from '../components/AdminRoadmapTab';
 import { AdminOutboundCrmTab } from '../components/AdminOutboundCrmTab';
+import { AdminFeatureFlagsTab } from '../components/AdminFeatureFlagsTab';
 import type { DealItem, ProProfile } from '../types';
 
 interface AdminOverview {
@@ -97,7 +98,7 @@ export function AdminVettingPage() {
   const [authError, setAuthError] = useState('');
   const [signingIn, setSigningIn] = useState(false);
 
-  const [tab, setTab] = useState<'overview' | 'vetting' | 'users' | 'requests' | 'deals' | 'catalog' | 'contitiser' | 'crm' | 'roadmap' | 'security'>('overview');
+  const [tab, setTab] = useState<'overview' | 'vetting' | 'users' | 'requests' | 'deals' | 'catalog' | 'contitiser' | 'crm' | 'features' | 'roadmap' | 'security'>('overview');
   const [overview, setOverview] = useState<AdminOverview | null>(null);
   const [pros, setPros] = useState<ProProfile[]>([]);
   const [users, setUsers] = useState<AdminUserRow[]>([]);
@@ -362,6 +363,7 @@ export function AdminVettingPage() {
           { id: 'catalog', label: 'Categories & Services' },
           { id: 'contitiser', label: 'Contitiser Ads' },
           { id: 'crm', label: 'Sales CRM' },
+          { id: 'features', label: 'Features (On/Off)' },
           { id: 'roadmap', label: 'Dev Roadmap ($)' },
           { id: 'security', label: 'Security & Backups' },
         ].map((t) => (
@@ -379,6 +381,7 @@ export function AdminVettingPage() {
                   | 'catalog'
                   | 'contitiser'
                   | 'crm'
+                  | 'features'
                   | 'roadmap'
                   | 'security'
               )
@@ -807,6 +810,9 @@ export function AdminVettingPage() {
 
           {/* 10-CITY OUTBOUND PRO-SALES CRM TAB */}
           {tab === 'crm' && <AdminOutboundCrmTab />}
+
+          {/* FEATURE ACTIVATION (ON / OFF) CONTROL CENTER */}
+          {tab === 'features' && <AdminFeatureFlagsTab />}
 
           {/* DEV ROADMAP & REVENUE LIST TAB */}
           {tab === 'roadmap' && <AdminRoadmapTab />}

@@ -3733,6 +3733,59 @@ app.delete('/api/admin/outbound-crm/:id', adminMiddleware, (req, res) => {
   res.json({ ok: true });
 });
 
+// --- FEATURE FLAGS (ACTIVATE / DEACTIVATE MODULES FROM /ADMIN) & PHASE 5 ($20M SCALE) ---
+app.get('/api/features', (_req, res) => {
+  const rows = db.prepare('SELECT key, label, phase, description, enabled FROM feature_flags ORDER BY phase ASC, key ASC').all();
+  const map = {};
+  for (const r of rows) {
+    map[r.key] = Boolean(r.enabled);
+  }
+  res.json({ flags: map, list: rows.map((r) => ({ ...r, enabled: Boolean(r.enabled) })) });
+});
+
+app.get('/api/admin/features', adminMiddleware, (_req, res) => {
+  const rows = db
+    .prepare('SELECT key, label, phase, description, enabled, updated_at FROM feature_flags ORDER BY phase ASC, key ASC')
+    .all()
+    .map((r) => ({ ...r, enabled: Boolean(r.enabled) }));
+  res.json(rows);
+});
+
+app.patch('/api/admin/features/:key', adminMiddleware, (req, res) => {
+  const key = clampText(req.params.key, 60);
+  const existing = db.prepare('SELECT key, enabled FROM feature_flags WHERE key = ?').get(key);
+  if (!existing) return res.status(404).json({ error: 'Feature flag not found.' });
+  const next = req.body?.enabled !== undefined ? (req.body.enabled ? 1 : 0) : existing.enabled ? 0 : 1;
+  db.prepare("UPDATE feature_flags SET enabled = ?, updated_at = datetime('now') WHERE key = ?").run(next, key);
+  logAdminAudit(req.user.id, 'toggle_feature_flag', `feature:${key}`, `enabled=${Boolean(next)}`);
+  res.json({ ok: true, key, enabled: Boolean(next) });
+});
+
+app.get('/api/phase5/enrollments', authMiddleware, (req, res) => {
+  const rows = db
+    .prepare('SELECT * FROM phase5_enrollments WHERE user_id = ? ORDER BY id DESC')
+    .all(req.user.id)
+    .map((r) => ({ ...r, details: parseJsonSafe(r.details_json, {}) }));
+  res.json(rows);
+});
+
+app.post('/api/phase5/enroll', authMiddleware, (req, res) => {
+  const { module_key, organization_name = '', details = {} } = req.body || {};
+  const key = clampText(module_key, 60);
+  const flag = db.prepare('SELECT key, label, enabled FROM feature_flags WHERE key = ?').get(key);
+  if (!flag) return res.status(404).json({ error: 'Module not found.' });
+  if (!flag.enabled) {
+    return res.status(403).json({
+      error: `${flag.label} is currently deactivated by ContiList Admin. Activate it in /admin → Features (On/Off).`,
+    });
+  }
+  const ins = db
+    .prepare('INSERT INTO phase5_enrollments (user_id, module_key, organization_name, details_json, status) VALUES (?, ?, ?, ?, ?)')
+    .run(req.user.id, key, clampText(organization_name, 140), JSON.stringify(details || {}), 'active');
+  const created = db.prepare('SELECT * FROM phase5_enrollments WHERE id = ?').get(Number(ins.lastInsertRowid));
+  res.status(201).json({ ok: true, enrollment: created });
+});
+
 // --- DYNAMIC SEO XML SITEMAP (ALL SERVICES x 100 CANADA & USA CITIES) & ROBOTS.TXT ---
 app.get('/robots.txt', (_req, res) => {
   const baseUrl = (process.env.PUBLIC_SITE_URL || 'https://contilist.com').replace(/\/$/, '');

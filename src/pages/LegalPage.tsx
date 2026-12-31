@@ -220,7 +220,50 @@ export function LegalPage({ doc }: { doc: LegalDocType }) {
 
               <section className="space-y-2">
                 <h2 className="font-display text-lg font-bold text-slate-900">
-                  8. Contact Us
+                  8. Optional Escrow Deposits, Instant Book, Memberships & Enterprise Programs
+                </h2>
+                <p>
+                  Certain modules on ContiList.com may be activated or deactivated regionally by
+                  ContiList Administration at any time:
+                </p>
+                <ul className="list-disc pl-5 space-y-1.5">
+                  <li>
+                    <strong>In-Platform Job Deposits / Escrow (2% Fee):</strong> Customers may
+                    optionally hold a milestone deposit in ContiList Escrow for a 2% protection fee
+                    (waived to 0% for active ContiList Care members). Funds are released only upon
+                    customer authorization or documented dispute resolution. ContiList acts strictly
+                    as a neutral payment facilitator and is not a guarantor of workmanship.
+                  </li>
+                  <li>
+                    <strong>Instant &ldquo;Book Now&rdquo; Fixed-Price Services (16% Fee):</strong>{' '}
+                    Standardized flat-rate home and auto bookings are dispatched to independent,
+                    vetted local Pros. ContiList retains a 16% platform facilitation fee and remits
+                    84% to the fulfilling Pro upon completion.
+                  </li>
+                  <li>
+                    <strong>ContiList Care & Home/Auto Protection Plans:</strong> Consumer
+                    memberships ($19/mo, $199/yr, or optional $59/mo protection tiers when active)
+                    auto-renew unless cancelled prior to the renewal date. Any repair or warranty
+                    work is performed by independent licensed contractors, not ContiList employees.
+                  </li>
+                  <li>
+                    <strong>B2B Portals, Commercial RFPs, Insurance Claims & Enterprise SLAs:</strong>{' '}
+                    Property managers, vehicle fleets, insurers, and commercial organizations using
+                    ContiList portals are solely responsible for verifying contractor bonding,
+                    WSIB/WCB/Workers&rsquo; Comp coverage, and written SLA agreements.
+                  </li>
+                  <li>
+                    <strong>City Partners (25% Rev-Share):</strong> Regional City Partners operate as
+                    independent contractors earning a 25% revenue share on net collected spend from
+                    Pros attributed to their unique partner code, subject to fraud &amp; chargeback
+                    adjustments.
+                  </li>
+                </ul>
+              </section>
+
+              <section className="space-y-2">
+                <h2 className="font-display text-lg font-bold text-slate-900">
+                  9. Contact Us
                 </h2>
                 <p>
                   Questions about these Terms? Contact{' '}
@@ -420,9 +463,44 @@ export function LegalPage({ doc }: { doc: LegalDocType }) {
                 </p>
               </section>
 
+              <section className="space-y-2">
+                <h2 className="font-display text-lg font-bold text-slate-900">
+                  10. Pro Subscriptions, Contitiser Sponsorships, Fintech &amp; Scale Add-Ons
+                </h2>
+                <ul className="list-disc pl-5 space-y-1.5">
+                  <li>
+                    <strong>Tiered Pro Memberships ($79 Priority / $199 Growth / $399 Agency):</strong>{' '}
+                    Billed monthly with included lead credits and early lead access windows. May be
+                    cancelled anytime effective at the end of the current billing cycle.
+                  </li>
+                  <li>
+                    <strong>Contitiser City Takeovers ($200/mo) &amp; Sponsored Search Auctions:</strong>{' '}
+                    Exclusive trade+city spotlight slots and CPC bidding campaigns are billed in
+                    advance and strictly subject to ContiList&rsquo;s Anti-Contact-Leak policy (no
+                    phone numbers, emails, or external URLs inside ad copy).
+                  </li>
+                  <li>
+                    <strong>Pro OS SaaS ($199/mo) &amp; AI Missed-Call Receptionist ($119/mo):</strong>{' '}
+                    Optional software add-ons billed monthly; Pros remain solely responsible for
+                    TCPA/CASL call &amp; SMS compliance with their own customers.
+                  </li>
+                  <li>
+                    <strong>ContiList Pay, Pro Invoicing, BNPL Financing &amp; Working Capital:</strong>{' '}
+                    Card processing (1%–1.2% net spread), instant payouts (1.5%), third-party
+                    homeowner financing (BNPL), and working capital offers are facilitated via
+                    licensed payment &amp; lending partners (e.g., Stripe Connect / Stripe Capital).
+                    ContiList is not a bank, lender, or money transmitter.
+                  </li>
+                  <li>
+                    <strong>Trade Supply Rebate Card:</strong> Wholesale discounts (up to 5%) are
+                    provided by participating third-party suppliers and subject to supplier terms.
+                  </li>
+                </ul>
+              </section>
+
               <section className="space-y-2 p-4 rounded-2xl bg-amber-50/70 border border-amber-200">
                 <h2 className="font-display text-lg font-bold text-slate-900">
-                  10. Limitation of Liability & Platform Non-Responsibility
+                  11. Limitation of Liability & Platform Non-Responsibility
                 </h2>
                 <p>
                   ContiList.com operates exclusively as a neutral lead-matching and local

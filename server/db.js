@@ -456,11 +456,31 @@ export function initDb() {
       notes TEXT DEFAULT '',
       created_at TEXT DEFAULT (datetime('now'))
     );
+
+    CREATE TABLE IF NOT EXISTS feature_flags (
+      key TEXT PRIMARY KEY,
+      label TEXT NOT NULL,
+      phase TEXT NOT NULL,
+      description TEXT DEFAULT '',
+      enabled INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS phase5_enrollments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      module_key TEXT NOT NULL,
+      organization_name TEXT DEFAULT '',
+      details_json TEXT DEFAULT '{}',
+      status TEXT NOT NULL DEFAULT 'active',
+      created_at TEXT DEFAULT (datetime('now'))
+    );
   `);
 
   // Ensure all real trade services & auto services exist
   seedCatalog();
   seedDefaultRoadmap();
+  seedDefaultFeatureFlags();
 
   // Backfill UUIDs for any existing users if missing
   const missingUuids = db.prepare("SELECT id FROM users WHERE uuid IS NULL OR uuid = ''").all();
@@ -854,7 +874,15 @@ function seedDefaultRoadmap() {
     ['Phase 4 — $5M Scale', 'P2', 'Instant "Book Now" Fixed-Price Services (15%–18% Take Rate)', 'Standardized jobs paid upfront (carpet clean, furnace tune-up, mobile oil change, brakes, lockout) auto-dispatched to nearest verified pro.', 44000, 'planned'],
     ['Phase 4 — $5M Scale', 'P2', 'Pro Invoicing, Card Payments & Job Financing (BNPL)', 'Branded ContiList invoices + homeowner monthly financing (Affirm/Klarna/Financeit) earning 1% card spread + 1.5% financing referral fee.', 37500, 'planned'],
     ['Phase 4 — $5M Scale', 'P2', 'ContiList Trade Supply & Parts Rebate Card (2% Kickback)', 'Partner with plumbing, HVAC, lumber & auto-parts wholesalers: pros get 5% off, ContiList earns a 2% volume rebate.', 25000, 'planned'],
-    ['Phase 4 — $5M Scale', 'P1', 'Admin Outbound Pro-Sales CRM (10-City Expansion Engine)', 'Built-in /admin pipeline to import Google Maps pros (5–45 reviews), track calls/SMS/50-credit promos & scale across 10 CA/US metros.', 0, 'planned'],
+    ['Phase 4 — $5M Scale', 'P1', 'Admin Outbound Pro-Sales CRM (10-City Expansion Engine)', 'Built-in /admin pipeline to import Google Maps pros (5–45 reviews), track calls/SMS/50-credit promos & scale across 10 CA/US metros.', 0, 'done'],
+    // Phase 5 — $20M Scale (Toggleable in /admin -> Features On/Off)
+    ['Phase 5 — $20M Scale', 'P1', 'ContiList Pro OS (Field Service SaaS — $199/mo)', 'Crew dispatch calendar, live GPS pro tracking, digital estimates to work orders & QuickBooks/Xero sync.', 597000, 'done'],
+    ['Phase 5 — $20M Scale', 'P1', 'ContiList Pay (Tap-to-Pay + Instant Payouts)', 'Embedded card processing for all offline & online pro jobs (1.2% net spread + 1.5% instant payout fee).', 300000, 'done'],
+    ['Phase 5 — $20M Scale', 'P1', 'National Retail & OEM Installation API', 'White-label "Add Pro Installation at Checkout" API for EV chargers, appliances, tires & smart-home brands.', 250000, 'done'],
+    ['Phase 5 — $20M Scale', 'P2', 'Sponsored Search Bidding Auctions (50 Metros)', 'Live CPC / Bid-for-#1-Spot auctions across 50 North American cities for high-intent trades.', 200000, 'done'],
+    ['Phase 5 — $20M Scale', 'P2', 'National Enterprise & Franchise SLAs', 'Multi-region maintenance contracts for national REITs, hotel chains, restaurants & delivery fleets.', 166000, 'done'],
+    ['Phase 5 — $20M Scale', 'P2', 'ContiList Home & Auto Warranty Plans ($59/mo)', 'Full furnace/AC/plumbing/auto protection plans fulfilled at wholesale rates by vetted ContiList pros.', 120000, 'done'],
+    ['Phase 5 — $20M Scale', 'P2', 'Pro Working Capital & Van/Tool Financing', '1-click $5K–$100K working capital via Stripe Capital / lending partners (4% origination rev-share).', 83000, 'done'],
   ];
 
   const exists = db.prepare('SELECT id FROM dev_roadmap_items WHERE title = ?');
@@ -865,5 +893,36 @@ function seedDefaultRoadmap() {
     if (!exists.get(row[2])) {
       ins.run(...row);
     }
+  }
+}
+
+function seedDefaultFeatureFlags() {
+  const flags = [
+    // Phase 2 & 3 (Active by default)
+    ['job_escrow', 'In-Platform Job Deposits / Escrow (2% Fee)', 'Phase 2 — Growth', 'Protected milestone escrow deposits on hired quotes.', 1],
+    ['city_takeovers', 'Contitiser Sponsored City Takeovers ($200/mo)', 'Phase 2 — Growth', 'Exclusive 1-per-trade-per-city spotlight slots.', 1],
+    ['property_portal', 'Property Manager Multi-Unit Portal', 'Phase 3 — Scale', 'Landlord & condo board multi-building dispatch portal (/property-portal).', 1],
+    ['fleet_portal', 'Auto Fleet & Dealership Bulk Portal', 'Phase 3 — Scale', 'Batch auto service requests for 2–500 vehicles (/fleet-portal).', 1],
+    ['city_partner', 'City Partner / Franchise 25% Rev-Share', 'Phase 3 — Scale', 'Regional partner onboarding links & 25% commission ledger (/city-partner).', 1],
+    // Phase 4 ($5M Scale — Active by default, toggleable)
+    ['contilist_care', 'ContiList Care Membership ($19/mo · $199/yr)', 'Phase 4 — $5M Scale', 'Home & auto consumer membership with $0 escrow fees (/care).', 1],
+    ['instant_book', 'Instant "Book Now" Fixed-Price Services (16%)', 'Phase 4 — $5M Scale', 'Flat-rate upfront home & auto packages (/instant-book).', 1],
+    ['commercial_insurance', 'Commercial Contracts & Insurance Claims', 'Phase 4 — $5M Scale', 'High-ticket B2B RFPs & storm/collision claim dispatch (/commercial).', 1],
+    ['pro_scale_tools', 'Pro Invoicing, BNPL, AI Receptionist & Trade Card', 'Phase 4 — $5M Scale', 'Pro Dashboard growth add-ons ($119/mo AI, invoices, 5% trade card).', 1],
+    // Phase 5 ($20M Scale — OFF by default until Admin activates them!)
+    ['pro_os_saas', 'ContiList Pro OS — Field Service SaaS ($199/mo)', 'Phase 5 — $20M Scale', 'Crew scheduling, GPS tracking, estimates & QuickBooks sync (/enterprise).', 0],
+    ['contilist_pay', 'ContiList Pay — Tap-to-Pay & Instant Payouts', 'Phase 5 — $20M Scale', 'Embedded card processing & instant payouts for all pro jobs (/enterprise).', 0],
+    ['oem_install_api', 'National Retail & OEM Installation API', 'Phase 5 — $20M Scale', 'White-label checkout install dispatch API for national brands (/enterprise).', 0],
+    ['sponsored_auctions', 'Sponsored Search Bidding Auctions (50 Metros)', 'Phase 5 — $20M Scale', 'Live CPC / bid-for-#1-spot trade auctions (/enterprise).', 0],
+    ['enterprise_slas', 'National Enterprise & Franchise SLAs', 'Phase 5 — $20M Scale', 'Multi-region REIT, hotel & franchise maintenance contracts (/enterprise).', 0],
+    ['home_auto_warranty', 'Home & Auto Warranty Protection Plans ($59/mo)', 'Phase 5 — $20M Scale', 'Full home systems & powertrain protection plans (/enterprise).', 0],
+    ['pro_working_capital', 'Pro Working Capital & Van/Tool Financing', 'Phase 5 — $20M Scale', '1-click $5K–$100K working capital offers for verified pros (/enterprise).', 0],
+  ];
+
+  const ins = db.prepare(
+    'INSERT OR IGNORE INTO feature_flags (key, label, phase, description, enabled) VALUES (?, ?, ?, ?, ?)'
+  );
+  for (const row of flags) {
+    ins.run(...row);
   }
 }
