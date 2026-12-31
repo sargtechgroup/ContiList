@@ -39,7 +39,7 @@ export function Footer() {
               <li><Link to="/deals" className="hover:text-white transition-colors">Local Deals & Coupons</Link></li>
               <li><Link to="/homefax" className="hover:text-white transition-colors">HomeFax & AutoFax Reports</Link></li>
               <li><Link to="/calculator" className="hover:text-white transition-colors">Free Cost Calculator</Link></li>
-              <li><Link to="/commercial" className="hover:text-white transition-colors">Commercial & Insurance Claims</Link></li>
+              <li><Link to="/commercial" className="hover:text-white transition-colors">Commercial Facility Contracts</Link></li>
               <li><Link to="/partners" className="hover:text-white transition-colors">B2B & City Partners</Link></li>
               <li><Link to="/dashboard" className="hover:text-white transition-colors">Manage My Requests</Link></li>
               <li><Link to="/remediation" className="hover:text-white transition-colors">Customer Remediation Center</Link></li>
