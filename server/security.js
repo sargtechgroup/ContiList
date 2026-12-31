@@ -17,7 +17,7 @@ export function securityHeaders(req, res, next) {
       "script-src 'self' 'unsafe-inline'",
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
       "font-src 'self' https://fonts.gstatic.com data:",
-      "img-src 'self' data: blob: https://images.unsplash.com https://*.unsplash.com",
+      "img-src 'self' data: blob: https://images.unsplash.com https://*.unsplash.com https://api.qrserver.com",
       "connect-src 'self'",
       "object-src 'none'",
       "base-uri 'self'",

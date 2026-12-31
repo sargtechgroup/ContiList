@@ -43,6 +43,11 @@ export interface ProProfile {
   top_pro: boolean;
   priority_plan?: boolean;
   priority_since?: string;
+  membership_tier?: 'free' | 'priority' | 'growth' | 'agency';
+  auto_refill_enabled?: boolean;
+  auto_refill_threshold?: number;
+  auto_refill_pack?: string;
+  annual_badge_expires?: string;
   suspended?: boolean;
   suspension_reason?: string;
   credits: number;
@@ -150,6 +155,11 @@ export interface ServiceRequest {
   answers: Record<string, string>;
   photos?: RequestPhoto[];
   credit_cost: number;
+  is_urgent?: boolean;
+  exclusive_available?: boolean;
+  exclusive_credit_cost?: number;
+  exclusive_cost_usd?: number;
+  is_exclusive_owner?: boolean;
   status: 'open' | 'quoted' | 'hired' | 'completed' | 'cancelled';
   hired_pro_id?: number | null;
   created_at: string;

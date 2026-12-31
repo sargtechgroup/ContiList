@@ -81,8 +81,14 @@ export function ProDashboardPage() {
   const [quotingLead, setQuotingLead] = useState<ServiceRequest | null>(null);
   const [priceEstimate, setPriceEstimate] = useState('');
   const [quoteMessage, setQuoteMessage] = useState('');
+  const [exclusiveBuy, setExclusiveBuy] = useState(false);
   const [quoteError, setQuoteError] = useState('');
   const [quoteSubmitting, setQuoteSubmitting] = useState(false);
+
+  // Auto-refill state
+  const [autoRefillEnabled, setAutoRefillEnabled] = useState(false);
+  const [autoRefillThreshold, setAutoRefillThreshold] = useState(10);
+  const [autoRefillPack, setAutoRefillPack] = useState('popular');
 
   // Profile form state
   const [bizName, setBizName] = useState('');
@@ -135,6 +141,9 @@ export function ProDashboardPage() {
         setWebsite(user.proProfile.website || '');
         setProLocation(user.proProfile.location);
         setStartingPrice(user.proProfile.starting_price);
+        setAutoRefillEnabled(Boolean(user.proProfile.auto_refill_enabled));
+        setAutoRefillThreshold(user.proProfile.auto_refill_threshold || 10);
+        setAutoRefillPack(user.proProfile.auto_refill_pack || 'popular');
       }
     } else {
       setLoading(false);
@@ -164,20 +173,58 @@ export function ProDashboardPage() {
     }
   };
 
-  const handleTogglePriority = async (subscribe: boolean) => {
+  const handleSelectTier = async (tier: 'priority' | 'growth' | 'agency' | 'cancel') => {
     try {
-      await api(subscribe ? '/api/pros/priority/subscribe' : '/api/pros/priority/cancel', {
+      if (tier === 'cancel') {
+        await api('/api/pros/priority/cancel', { method: 'POST' });
+        setBannerMsg('Membership cancelled. Your remaining credits stay in your wallet.');
+      } else {
+        await api('/api/pros/priority/subscribe', {
+          method: 'POST',
+          body: JSON.stringify({ tier }),
+        });
+        setBannerMsg(
+          `Upgraded to ContiList ${tier.toUpperCase()} Membership! Monthly credits & early lead access are now active.`
+        );
+      }
+      await refreshUser();
+      loadData();
+    } catch (err) {
+      setBannerMsg(err instanceof Error ? err.message : 'Could not update membership.');
+    }
+  };
+
+  const handleSaveAutoRefill = async () => {
+    try {
+      await api('/api/pros/wallet/auto-refill', {
+        method: 'PUT',
+        body: JSON.stringify({
+          enabled: autoRefillEnabled,
+          threshold: autoRefillThreshold,
+          pack: autoRefillPack,
+        }),
+      });
+      await refreshUser();
+      setBannerMsg(
+        autoRefillEnabled
+          ? `Auto-Refill enabled! Wallet will reload when below ${autoRefillThreshold} credits.`
+          : 'Auto-Refill disabled.'
+      );
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleRenewAnnualBadge = async () => {
+    try {
+      const res = await api<{ annual_badge_expires: string }>('/api/pros/badge/renew', {
         method: 'POST',
       });
       await refreshUser();
       loadData();
-      setBannerMsg(
-        subscribe
-          ? 'Welcome to ContiList Priority ($79/mo)! +20 monthly credits added, 5-minute early lead access enabled, and 1 free Featured Deal slot unlocked.'
-          : 'ContiList Priority membership cancelled. Your remaining credits stay in your wallet.'
-      );
+      setBannerMsg(`Annual Verified + Insured Trust Badge renewed until ${res.annual_badge_expires}!`);
     } catch (err) {
-      setBannerMsg(err instanceof Error ? err.message : 'Could not update Priority plan.');
+      setBannerMsg(err instanceof Error ? err.message : 'Failed to renew badge.');
     }
   };
 
@@ -193,13 +240,17 @@ export function ProDashboardPage() {
           request_id: quotingLead.id,
           price_estimate: priceEstimate,
           message: quoteMessage,
+          exclusive: exclusiveBuy,
         }),
       });
       setQuotingLead(null);
       setPriceEstimate('');
       setQuoteMessage('');
+      setExclusiveBuy(false);
       setBannerMsg(
-        'Lead unlocked & quote sent! Customer contact details are now visible and chat is open.'
+        exclusiveBuy
+          ? 'Lead locked EXCLUSIVELY for your business (0 competitors)! Customer contact details are unlocked.'
+          : 'Lead unlocked & quote sent! Customer contact details are now visible and chat is open.'
       );
       await refreshUser();
       loadData();
@@ -548,6 +599,16 @@ export function ProDashboardPage() {
                           <span className="px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 text-xs font-semibold">
                             {lead.service_name}
                           </span>
+                          {lead.is_urgent && (
+                            <span className="px-2.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-extrabold uppercase">
+                              🔥 Urgent Today (2x)
+                            </span>
+                          )}
+                          {lead.is_exclusive_owner && (
+                            <span className="px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-extrabold uppercase">
+                              Exclusive Owner
+                            </span>
+                          )}
                           {lead.already_quoted && (
                             <span className="text-xs text-slate-500">
                               Customer:{' '}
@@ -698,6 +759,7 @@ export function ProDashboardPage() {
                             type="button"
                             onClick={() => {
                               setQuotingLead(lead);
+                              setExclusiveBuy(false);
                               setQuoteError('');
                             }}
                             className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm cursor-pointer transition-colors"
@@ -1005,44 +1067,185 @@ export function ProDashboardPage() {
       {/* BILLING & CREDITS TAB */}
       {tab === 'billing' && (
         <div className="space-y-8">
-          {/* ContiList Priority ($79/mo) Subscription Card */}
-          <div className="bg-gradient-to-br from-slate-900 via-slate-900 to-blue-950 text-white rounded-3xl p-6 sm:p-8 border border-slate-700 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-            <div className="space-y-2 max-w-2xl">
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-300 text-xs font-bold uppercase tracking-wider">
-                <Crown className="w-3.5 h-3.5" /> ContiList Priority Membership
+          {/* 3-Tier Pro Memberships ($79 Priority / $199 Growth / $399 Agency) */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <div>
+                <h2 className="font-display text-xl font-extrabold text-slate-900 flex items-center gap-2">
+                  <Crown className="w-5 h-5 text-amber-500" />
+                  ContiList Pro Memberships
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Get monthly credits, exclusive early access to new leads, and free Featured Local Deals.
+                </p>
               </div>
-              <h2 className="font-display text-2xl sm:text-3xl font-extrabold">
-                Win more jobs first — <span className="text-amber-400">$79/month</span>
-              </h2>
-              <p className="text-sm text-slate-300 leading-relaxed">
-                Get <strong>5-minute exclusive early access</strong> to every new local lead before
-                standard pros see it, plus <strong>20 monthly credits ($50 value)</strong> and{' '}
-                <strong>1 Free Featured Deal slot ($12.50 value)</strong> every month.
-              </p>
-            </div>
-            <div className="shrink-0">
-              {pro?.priority_plan ? (
-                <div className="space-y-2 text-center">
-                  <div className="px-5 py-2.5 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-xs font-bold">
-                    ✓ Priority Plan Active
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleTogglePriority(false)}
-                    className="text-xs text-slate-400 hover:text-white underline cursor-pointer"
-                  >
-                    Cancel Membership
-                  </button>
-                </div>
-              ) : (
+              {pro?.priority_plan && (
                 <button
                   type="button"
-                  onClick={() => handleTogglePriority(true)}
-                  className="px-6 py-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-sm shadow-lg cursor-pointer transition-colors"
+                  onClick={() => handleSelectTier('cancel')}
+                  className="text-xs font-semibold text-slate-500 hover:text-red-600 underline cursor-pointer"
                 >
-                  Upgrade to Priority ($79/mo)
+                  Cancel Current Plan ({pro.membership_tier})
                 </button>
               )}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {[
+                {
+                  id: 'priority' as const,
+                  name: 'Priority',
+                  price: 79,
+                  credits: 20,
+                  early: '5-min early access',
+                  deals: '1 Free Featured Deal/mo',
+                  highlight: false,
+                },
+                {
+                  id: 'growth' as const,
+                  name: 'Growth',
+                  price: 199,
+                  credits: 60,
+                  early: '10-min early access',
+                  deals: '3 Free Featured Deals/mo',
+                  highlight: true,
+                },
+                {
+                  id: 'agency' as const,
+                  name: 'Agency / Fleet',
+                  price: 399,
+                  credits: 140,
+                  early: '15-min early access + multi-city',
+                  deals: 'Unlimited Featured Deals + Top Contitiser',
+                  highlight: false,
+                },
+              ].map((tier) => {
+                const isCurrent = pro?.priority_plan && pro?.membership_tier === tier.id;
+                return (
+                  <div
+                    key={tier.id}
+                    className={`rounded-3xl p-6 border flex flex-col justify-between ${
+                      tier.highlight
+                        ? 'bg-slate-900 text-white border-blue-500 shadow-lg'
+                        : 'bg-white text-slate-900 border-slate-200'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between">
+                        <span className="font-display font-extrabold text-lg">{tier.name}</span>
+                        {tier.highlight && (
+                          <span className="px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-extrabold uppercase">
+                            Best Value
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-3 flex items-baseline gap-1">
+                        <span className="font-display text-3xl font-extrabold">${tier.price}</span>
+                        <span className={`text-xs ${tier.highlight ? 'text-slate-400' : 'text-slate-500'}`}>
+                          /month
+                        </span>
+                      </div>
+                      <ul className={`mt-4 space-y-2 text-xs ${tier.highlight ? 'text-slate-200' : 'text-slate-600'}`}>
+                        <li>✓ <strong>+{tier.credits} monthly credits</strong> (${(tier.credits * 2.5).toFixed(0)} value)</li>
+                        <li>✓ <strong>{tier.early}</strong> to new leads</li>
+                        <li>✓ {tier.deals}</li>
+                      </ul>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={isCurrent}
+                      onClick={() => handleSelectTier(tier.id)}
+                      className={`mt-5 w-full py-2.5 rounded-xl text-xs font-extrabold cursor-pointer transition-colors ${
+                        isCurrent
+                          ? 'bg-emerald-600 text-white opacity-90'
+                          : tier.highlight
+                          ? 'bg-amber-400 hover:bg-amber-300 text-slate-950'
+                          : 'bg-blue-600 hover:bg-blue-700 text-white'
+                      }`}
+                    >
+                      {isCurrent ? '✓ Active Plan' : `Activate ${tier.name} ($${tier.price}/mo)`}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Auto-Refill Wallet + Annual Verified Badge ($99/yr) */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="font-display font-bold text-sm text-slate-900">
+                    Auto-Refill Credit Wallet (Never Miss a Lead)
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Automatically reload credits when your balance drops low.
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={autoRefillEnabled}
+                  onChange={(e) => setAutoRefillEnabled(e.target.checked)}
+                  className="w-4 h-4 rounded cursor-pointer"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2.5 text-xs">
+                <div>
+                  <label className="block font-semibold text-slate-600 mb-1">Reload Pack</label>
+                  <select
+                    value={autoRefillPack}
+                    onChange={(e) => setAutoRefillPack(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+                  >
+                    <option value="starter">20 Credits ($50)</option>
+                    <option value="popular">40 Credits ($100)</option>
+                    <option value="growth">100 Credits ($250)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-600 mb-1">When Below</label>
+                  <input
+                    type="number"
+                    min={4}
+                    max={100}
+                    value={autoRefillThreshold}
+                    onChange={(e) => setAutoRefillThreshold(Number(e.target.value))}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                  />
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleSaveAutoRefill}
+                className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
+              >
+                Save Auto-Refill Settings
+              </button>
+            </div>
+
+            <div className="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col justify-between gap-3">
+              <div>
+                <h3 className="font-display font-bold text-sm text-slate-900">
+                  Annual "Verified + Insured" Trust Badge ($99/year)
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Covers annual manual license & COI renewal review and keeps your priority trust
+                  badge active on every quote.
+                </p>
+                {pro?.annual_badge_expires && (
+                  <div className="mt-2 text-xs font-bold text-emerald-700">
+                    ✓ Active through {pro.annual_badge_expires}
+                  </div>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={handleRenewAnnualBadge}
+                className="w-fit px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+              >
+                {pro?.annual_badge_expires ? 'Extend Badge (+1 Year · $99)' : 'Activate Annual Badge ($99/yr)'}
+              </button>
             </div>
           </div>
 
@@ -1251,6 +1454,31 @@ export function ProDashboardPage() {
             )}
 
             <form onSubmit={handleSubmitQuote} className="space-y-4">
+              {quotingLead.exclusive_available && (
+                <label className="flex items-start gap-2.5 p-3.5 rounded-2xl bg-amber-50 border border-amber-300 text-xs cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={exclusiveBuy}
+                    onChange={(e) => setExclusiveBuy(e.target.checked)}
+                    className="mt-0.5 rounded"
+                  />
+                  <div>
+                    <div className="font-extrabold text-amber-950">
+                      ⚡ Exclusive Buy-It-Now (3x Credits —{' '}
+                      {quotingLead.exclusive_credit_cost ?? quotingLead.credit_cost * 3} cr · $
+                      {(
+                        (quotingLead.exclusive_credit_cost ?? quotingLead.credit_cost * 3) *
+                        CREDIT_PRICE_USD
+                      ).toFixed(2)}
+                      )
+                    </div>
+                    <div className="text-amber-800 mt-0.5">
+                      Lock this lead 100% exclusively for your business — 0 other pros can quote it.
+                    </div>
+                  </div>
+                </label>
+              )}
+
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Your Price Estimate *
@@ -1295,9 +1523,14 @@ export function ProDashboardPage() {
                   <Send className="w-4 h-4" />
                   {quoteSubmitting
                     ? 'Unlocking...'
-                    : `Unlock & Send (${quotingLead.credit_cost} cr · $${(
-                        quotingLead.credit_cost * CREDIT_PRICE_USD
-                      ).toFixed(2)})`}
+                    : (() => {
+                        const cr = exclusiveBuy
+                          ? quotingLead.exclusive_credit_cost ?? quotingLead.credit_cost * 3
+                          : quotingLead.credit_cost;
+                        return `${exclusiveBuy ? 'Buy Exclusively' : 'Unlock & Send'} (${cr} cr · $${(
+                          cr * CREDIT_PRICE_USD
+                        ).toFixed(2)})`;
+                      })()}
                 </button>
               </div>
             </form>

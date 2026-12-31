@@ -14,6 +14,8 @@ import { LegalPage } from './pages/LegalPage';
 import { AdminVettingPage } from './pages/AdminVettingPage';
 import { DealsPage } from './pages/DealsPage';
 import { CityServiceLandingPage } from './pages/CityServiceLandingPage';
+import { CostCalculatorPage } from './pages/CostCalculatorPage';
+import { PartnersPage } from './pages/PartnersPage';
 
 export function App() {
   return (
@@ -39,6 +41,8 @@ export function App() {
               <Route path="/pro-policy" element={<LegalPage doc="pro-policy" />} />
               <Route path="/safety" element={<LegalPage doc="safety" />} />
               <Route path="/deals" element={<DealsPage />} />
+              <Route path="/calculator" element={<CostCalculatorPage />} />
+              <Route path="/partners" element={<PartnersPage />} />
               <Route path="/services/:serviceSlug" element={<CityServiceLandingPage />} />
               <Route path="/services/:serviceSlug/:citySlug" element={<CityServiceLandingPage />} />
               <Route path="/admin" element={<AdminVettingPage />} />

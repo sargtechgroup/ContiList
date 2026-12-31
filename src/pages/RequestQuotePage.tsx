@@ -41,6 +41,7 @@ export function RequestQuotePage() {
   const [step, setStep] = useState(1);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [timeline, setTimeline] = useState('Within a week');
+  const [isUrgent, setIsUrgent] = useState(false);
   const [budget, setBudget] = useState('$250 - $750');
   const [location, setLocation] = useState(
     searchParams.get('location') || user?.location || localStorage.getItem('contilist_user_area') || ''
@@ -200,7 +201,8 @@ export function RequestQuotePage() {
             : description,
           location,
           budget,
-          timeline,
+          timeline: isUrgent ? 'Urgent — Need a pro TODAY (Emergency)' : timeline,
+          is_urgent: isUrgent,
           answers: mergedAnswers,
           photos: projectPhotos.map((p) => ({ imageData: p.imageData, caption: p.name })),
           guest_name: guestName,
@@ -436,9 +438,12 @@ export function RequestQuotePage() {
                       <button
                         key={t}
                         type="button"
-                        onClick={() => setTimeline(t)}
+                        onClick={() => {
+                          setTimeline(t);
+                          setIsUrgent(false);
+                        }}
                         className={`p-3 rounded-xl border text-left text-sm font-medium transition-all cursor-pointer ${
-                          timeline === t
+                          !isUrgent && timeline === t
                             ? 'border-blue-600 bg-blue-50 text-blue-800 ring-1 ring-blue-600'
                             : 'border-slate-200 text-slate-700 hover:border-slate-300'
                         }`}
@@ -448,6 +453,21 @@ export function RequestQuotePage() {
                     )
                   )}
                 </div>
+
+                <label className="mt-3 flex items-start gap-2.5 p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-900 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={isUrgent}
+                    onChange={(e) => setIsUrgent(e.target.checked)}
+                    className="mt-0.5 rounded"
+                  />
+                  <span>
+                    <strong className="text-red-800">🔥 Urgent — Need a pro TODAY (Emergency)</strong>
+                    <span className="block text-red-700 mt-0.5">
+                      Flags your request as high-priority emergency for rapid same-day response.
+                    </span>
+                  </span>
+                </label>
               </div>
             </div>
 

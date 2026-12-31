@@ -40,6 +40,11 @@ const CREDIT_PRICE_USD = 2.5;
 const MAX_QUOTES_PER_LEAD = 5;
 const PRIORITY_PLAN_PRICE_USD = 79;
 const PRIORITY_EARLY_ACCESS_MS = 5 * 60 * 1000; // 5 minutes early access for Priority Pros
+const MEMBERSHIP_TIERS = {
+  priority: { id: 'priority', name: 'Priority', priceUsd: 79, monthlyCredits: 20, earlyMins: 5, freeFeaturedDeals: 1 },
+  growth: { id: 'growth', name: 'Growth', priceUsd: 199, monthlyCredits: 60, earlyMins: 10, freeFeaturedDeals: 3 },
+  agency: { id: 'agency', name: 'Agency / Fleet', priceUsd: 399, monthlyCredits: 140, earlyMins: 15, freeFeaturedDeals: 99 },
+};
 const CREDIT_PACKS = [
   { id: 'starter', name: 'Starter Pack', credits: 20, priceUsd: 50, popular: false },
   { id: 'popular', name: 'Standard Pack', credits: 40, priceUsd: 100, popular: true },
@@ -220,7 +225,9 @@ function hydratePro(row) {
     ...row,
     verified: Boolean(row.verified) || row.verification_status === 'verified',
     top_pro: Boolean(row.top_pro),
-    priority_plan: Boolean(row.priority_plan),
+    priority_plan: Boolean(row.priority_plan) || (row.membership_tier && row.membership_tier !== 'free'),
+    membership_tier: row.membership_tier || (row.priority_plan ? 'priority' : 'free'),
+    auto_refill_enabled: Boolean(row.auto_refill_enabled),
     suspended: Boolean(row.suspended),
     emergency_service: Boolean(row.emergency_service),
     free_estimates: row.free_estimates === undefined ? true : Boolean(row.free_estimates),
@@ -1979,7 +1986,7 @@ app.post('/api/pros/credits/topup', authMiddleware, (req, res) => {
   res.json({ user: getFullUser(req.user.id), added: credits, amountUsd });
 });
 
-// --- PRO PRIORITY SUBSCRIPTION ($79/mo) ---
+// --- PRO TIERED MEMBERSHIPS ($79 Priority / $199 Growth / $399 Agency), AUTO-REFILL & ANNUAL BADGE ---
 app.post('/api/pros/priority/subscribe', authMiddleware, (req, res) => {
   if (req.user.role !== 'pro') return res.status(403).json({ error: 'Pro account required.' });
   const pro = db.prepare('SELECT * FROM pro_profiles WHERE user_id = ?').get(req.user.id);
@@ -1987,29 +1994,86 @@ app.post('/api/pros/priority/subscribe', authMiddleware, (req, res) => {
   if (pro.suspended) {
     return res.status(403).json({ error: 'Your business account is currently suspended.' });
   }
-  if (pro.priority_plan) {
-    return res.status(409).json({ error: 'Your Priority Pro subscription is already active.' });
+
+  const tierKey = String(req.body?.tier || 'priority').toLowerCase();
+  const tier = MEMBERSHIP_TIERS[tierKey] || MEMBERSHIP_TIERS.priority;
+  if (pro.membership_tier === tier.id && pro.priority_plan) {
+    return res.status(409).json({ error: `Your ${tier.name} membership is already active.` });
   }
 
   db.prepare(
-    "UPDATE pro_profiles SET priority_plan = 1, priority_since = datetime('now'), credits = credits + 20 WHERE id = ?"
-  ).run(pro.id);
+    "UPDATE pro_profiles SET priority_plan = 1, membership_tier = ?, priority_since = datetime('now'), credits = credits + ? WHERE id = ?"
+  ).run(tier.id, tier.monthlyCredits, pro.id);
   db.prepare(
     'INSERT INTO credit_transactions (pro_id, credits_delta, amount_usd, description) VALUES (?, ?, ?, ?)'
   ).run(
     pro.id,
-    20,
-    PRIORITY_PLAN_PRICE_USD,
-    'ContiList Priority Membership ($79/mo — includes +20 monthly credits, 5-min early access & 1 Featured Deal)'
+    tier.monthlyCredits,
+    tier.priceUsd,
+    `ContiList ${tier.name} Membership ($${tier.priceUsd}/mo — +${tier.monthlyCredits} credits, ${tier.earlyMins}-min early access)`
   );
 
-  res.json({ ok: true, user: getFullUser(req.user.id) });
+  res.json({ ok: true, tier, user: getFullUser(req.user.id) });
 });
 
 app.post('/api/pros/priority/cancel', authMiddleware, (req, res) => {
   if (req.user.role !== 'pro') return res.status(403).json({ error: 'Pro account required.' });
-  db.prepare('UPDATE pro_profiles SET priority_plan = 0 WHERE user_id = ?').run(req.user.id);
+  db.prepare("UPDATE pro_profiles SET priority_plan = 0, membership_tier = 'free' WHERE user_id = ?").run(
+    req.user.id
+  );
   res.json({ ok: true, user: getFullUser(req.user.id) });
+});
+
+app.put('/api/pros/wallet/auto-refill', authMiddleware, (req, res) => {
+  if (req.user.role !== 'pro') return res.status(403).json({ error: 'Pro account required.' });
+  const { enabled = false, threshold = 10, pack = 'popular' } = req.body || {};
+  const validPack = CREDIT_PACKS.some((p) => p.id === pack) ? pack : 'popular';
+  db.prepare(
+    'UPDATE pro_profiles SET auto_refill_enabled = ?, auto_refill_threshold = ?, auto_refill_pack = ? WHERE user_id = ?'
+  ).run(enabled ? 1 : 0, Math.min(Math.max(Number(threshold) || 10, 4), 100), validPack, req.user.id);
+  res.json({ ok: true, user: getFullUser(req.user.id) });
+});
+
+app.post('/api/pros/badge/renew', authMiddleware, (req, res) => {
+  if (req.user.role !== 'pro') return res.status(403).json({ error: 'Pro account required.' });
+  const pro = db.prepare('SELECT id, suspended FROM pro_profiles WHERE user_id = ?').get(req.user.id);
+  if (!pro) return res.status(404).json({ error: 'Pro profile not found.' });
+  if (pro.suspended) return res.status(403).json({ error: 'Account is suspended.' });
+  const nextYear = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  db.prepare('UPDATE pro_profiles SET annual_badge_expires = ? WHERE id = ?').run(nextYear, pro.id);
+  db.prepare(
+    'INSERT INTO credit_transactions (pro_id, credits_delta, amount_usd, description) VALUES (?, 0, 99, ?)'
+  ).run(pro.id, `Annual Verified + Insured Trust Badge Renewal ($99/yr — valid until ${nextYear})`);
+  res.json({ ok: true, annual_badge_expires: nextYear, user: getFullUser(req.user.id) });
+});
+
+// --- B2B PARTNERS (PROPERTY MANAGERS, FLEETS, REALTORS, CITY PARTNERS) ---
+app.post('/api/partners/apply', (req, res) => {
+  const { partner_type, name, company_name, email, phone = '', city, monthly_volume = '', notes = '' } = req.body || {};
+  if (!partner_type || !name || !company_name || !email || !city) {
+    return res.status(400).json({ error: 'Partner type, name, company, email, and city are required.' });
+  }
+  const ins = db
+    .prepare(`
+      INSERT INTO partner_inquiries (partner_type, name, company_name, email, phone, city, monthly_volume, notes)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `)
+    .run(
+      clampText(partner_type, 50),
+      clampText(name, 100),
+      clampText(company_name, 120),
+      clampText(email, 160),
+      clampText(phone, 40),
+      clampText(city, 120),
+      clampText(monthly_volume, 60),
+      clampText(notes, 600)
+    );
+  res.status(201).json({ ok: true, id: Number(ins.lastInsertRowid) });
+});
+
+app.get('/api/admin/partners', adminMiddleware, (_req, res) => {
+  const rows = db.prepare('SELECT * FROM partner_inquiries ORDER BY id DESC LIMIT 100').all();
+  res.json(rows);
 });
 
 // --- REVIEWS ---
@@ -2079,6 +2143,7 @@ app.post('/api/requests', optionalAuth, (req, res) => {
     location,
     budget,
     timeline,
+    is_urgent = false,
     answers = {},
     photos = [],
     guest_name,
@@ -2122,7 +2187,9 @@ app.post('/api/requests', optionalAuth, (req, res) => {
     ? db.prepare('SELECT s.*, c.slug as cat_slug FROM services s JOIN categories c ON c.id = s.category_id WHERE s.slug = ?').get(service_slug)
     : null;
 
-  const creditCost = svc?.credit_cost || 5;
+  const baseCreditCost = svc?.credit_cost || 5;
+  const urgentFlag = Boolean(is_urgent) || String(timeline || '').toLowerCase().includes('today');
+  const creditCost = urgentFlag ? baseCreditCost * 2 : baseCreditCost;
   const resolvedCategory = category_slug || svc?.cat_slug || 'home-garden';
   const resolvedSlug = service_slug || service_name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 
@@ -2130,8 +2197,8 @@ app.post('/api/requests', optionalAuth, (req, res) => {
     .prepare(`
       INSERT INTO requests (
         customer_id, service_slug, service_name, category_slug, title, description, company_name,
-        location, budget, timeline, answers_json, credit_cost, status
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open')
+        location, budget, timeline, answers_json, credit_cost, is_urgent, status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open')
     `)
     .run(
       customerId,
@@ -2145,7 +2212,8 @@ app.post('/api/requests', optionalAuth, (req, res) => {
       budget || 'Flexible / Need quotes',
       timeline || 'Flexible',
       JSON.stringify(answers),
-      creditCost
+      creditCost,
+      urgentFlag ? 1 : 0
     );
 
   const createdId = Number(rRes.lastInsertRowid);
@@ -2320,10 +2388,17 @@ app.get('/api/leads', authMiddleware, (req, res) => {
     const earlyAccessSecsLeft = priorityLocked
       ? Math.max(1, Math.ceil((PRIORITY_EARLY_ACCESS_MS - ageMs) / 1000))
       : 0;
-    const spotsLeft = Math.max(0, MAX_QUOTES_PER_LEAD - Number(r.quotes_count || 0));
+    const spotsLeft = r.exclusive_pro_id
+      ? 0
+      : Math.max(0, MAX_QUOTES_PER_LEAD - Number(r.quotes_count || 0));
 
     return {
       ...r,
+      is_urgent: Boolean(r.is_urgent),
+      exclusive_available: !r.exclusive_pro_id && Number(r.quotes_count || 0) === 0,
+      exclusive_credit_cost: r.credit_cost * 3,
+      exclusive_cost_usd: Number((r.credit_cost * 3 * CREDIT_PRICE_USD).toFixed(2)),
+      is_exclusive_owner: r.exclusive_pro_id === pro.id,
       location: unlocked ? r.location : maskLocationToCity(r.location),
       answers: parseJsonSafe(r.answers_json, {}),
       photos,
@@ -2373,7 +2448,7 @@ app.get('/api/leads', authMiddleware, (req, res) => {
 // --- QUOTES ---
 app.post('/api/quotes', authMiddleware, (req, res) => {
   if (req.user.role !== 'pro') return res.status(403).json({ error: 'Pro account required.' });
-  const { request_id, price_estimate, message } = req.body || {};
+  const { request_id, price_estimate, message, exclusive = false } = req.body || {};
   if (!request_id || !price_estimate || !message) {
     return res.status(400).json({ error: 'Request ID, price estimate, and message are required.' });
   }
@@ -2390,6 +2465,10 @@ app.post('/api/quotes', authMiddleware, (req, res) => {
   const already = db.prepare('SELECT id FROM quotes WHERE request_id = ? AND pro_id = ?').get(request.id, pro.id);
   if (already) return res.status(409).json({ error: 'You have already quoted on this lead.' });
 
+  if (request.exclusive_pro_id) {
+    return res.status(409).json({ error: 'This lead was already purchased exclusively by another pro.' });
+  }
+
   // Enforce 5-pro max cap per lead
   const currentQuotesCount = db
     .prepare('SELECT COUNT(*) as c FROM quotes WHERE request_id = ?')
@@ -2397,6 +2476,11 @@ app.post('/api/quotes', authMiddleware, (req, res) => {
   if (currentQuotesCount >= MAX_QUOTES_PER_LEAD) {
     return res.status(409).json({
       error: `This lead has reached the maximum of ${MAX_QUOTES_PER_LEAD} competing pros to protect win rates.`,
+    });
+  }
+  if (exclusive && currentQuotesCount > 0) {
+    return res.status(409).json({
+      error: 'Exclusive Buy-It-Now is only available when 0 other pros have responded yet.',
     });
   }
 
@@ -2410,18 +2494,25 @@ app.post('/api/quotes', authMiddleware, (req, res) => {
     });
   }
 
-  if (pro.credits < request.credit_cost) {
-    return res.status(402).json({ error: `Not enough credits. You need ${request.credit_cost} credits (current balance: ${pro.credits}).` });
+  const finalCreditCost = exclusive ? request.credit_cost * 3 : request.credit_cost;
+
+  if (pro.credits < finalCreditCost) {
+    return res.status(402).json({
+      error: `Not enough credits. You need ${finalCreditCost} credits ($${(finalCreditCost * CREDIT_PRICE_USD).toFixed(2)}) — current balance: ${pro.credits}.`,
+    });
   }
 
-  db.prepare('UPDATE pro_profiles SET credits = credits - ? WHERE id = ?').run(request.credit_cost, pro.id);
+  db.prepare('UPDATE pro_profiles SET credits = credits - ? WHERE id = ?').run(finalCreditCost, pro.id);
+  if (exclusive) {
+    db.prepare('UPDATE requests SET exclusive_pro_id = ? WHERE id = ?').run(pro.id, request.id);
+  }
   db.prepare(
     'INSERT INTO credit_transactions (pro_id, credits_delta, amount_usd, description) VALUES (?, ?, ?, ?)'
   ).run(
     pro.id,
-    -request.credit_cost,
-    Number((request.credit_cost * CREDIT_PRICE_USD).toFixed(2)),
-    `Unlocked & quoted lead: ${request.title}`
+    -finalCreditCost,
+    Number((finalCreditCost * CREDIT_PRICE_USD).toFixed(2)),
+    `${exclusive ? 'Exclusive Buy-It-Now (3x) lead' : 'Unlocked & quoted lead'}: ${request.title}`
   );
 
   const qRes = db

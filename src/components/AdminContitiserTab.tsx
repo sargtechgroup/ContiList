@@ -8,6 +8,8 @@ import {
   PauseCircle,
   PlayCircle,
   MousePointerClick,
+  QrCode,
+  Printer,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { LocationAutocomplete } from './LocationAutocomplete';
@@ -171,6 +173,40 @@ export function AdminContitiserTab() {
           {generating ? 'Launching...' : 'Auto-Generate & Activate in Contitiser'}
         </button>
       </form>
+
+      {/* Printable QR Code Local Deals Flyer Card */}
+      <div className="bg-white rounded-3xl border border-slate-200 p-6 flex flex-col sm:flex-row items-center justify-between gap-6">
+        <div className="flex items-center gap-5">
+          <div className="w-24 h-24 rounded-2xl border-2 border-slate-900 p-1.5 bg-white shrink-0 flex items-center justify-center">
+            <img
+              src={`https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(
+                `${window.location.origin}/deals`
+              )}`}
+              alt="ContiList Local Deals QR Code"
+              className="w-full h-full object-contain"
+            />
+          </div>
+          <div>
+            <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase text-emerald-700 mb-1">
+              <QrCode className="w-4 h-4" /> Offline Flyer & Lobby Deal Card
+            </div>
+            <h3 className="font-display font-extrabold text-lg text-slate-900">
+              Scan for 30% Off Local Auto, Home & Cleaning Deals
+            </h3>
+            <p className="text-xs text-slate-600 mt-0.5 max-w-md">
+              Print and place in local coffee shops, gyms, and apartment lobbies — every scan opens{' '}
+              <strong>ContiList Local Deals</strong> directly on their phone.
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => window.print()}
+          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer shrink-0"
+        >
+          <Printer className="w-4 h-4" /> Print QR Flyer
+        </button>
+      </div>
 
       {/* Active & Saved Campaigns */}
       <div className="space-y-4">

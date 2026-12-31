@@ -99,6 +99,11 @@ export function initDb() {
       top_pro INTEGER DEFAULT 0,
       priority_plan INTEGER DEFAULT 0,
       priority_since TEXT DEFAULT '',
+      membership_tier TEXT DEFAULT 'free',
+      auto_refill_enabled INTEGER DEFAULT 0,
+      auto_refill_threshold INTEGER DEFAULT 10,
+      auto_refill_pack TEXT DEFAULT 'popular',
+      annual_badge_expires TEXT DEFAULT '',
       suspended INTEGER DEFAULT 0,
       suspension_reason TEXT DEFAULT '',
       referred_by_uuid TEXT DEFAULT '',
@@ -124,6 +129,8 @@ export function initDb() {
       timeline TEXT NOT NULL,
       answers_json TEXT NOT NULL DEFAULT '{}',
       credit_cost INTEGER NOT NULL DEFAULT 5,
+      is_urgent INTEGER DEFAULT 0,
+      exclusive_pro_id INTEGER REFERENCES pro_profiles(id),
       status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open', 'quoted', 'hired', 'completed', 'cancelled')),
       hired_pro_id INTEGER REFERENCES pro_profiles(id),
       created_at TEXT DEFAULT (datetime('now'))
@@ -260,6 +267,20 @@ export function initDb() {
       clicks INTEGER DEFAULT 0,
       created_at TEXT DEFAULT (datetime('now'))
     );
+
+    CREATE TABLE IF NOT EXISTS partner_inquiries (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      partner_type TEXT NOT NULL,
+      name TEXT NOT NULL,
+      company_name TEXT NOT NULL,
+      email TEXT NOT NULL,
+      phone TEXT DEFAULT '',
+      city TEXT NOT NULL,
+      monthly_volume TEXT DEFAULT '',
+      notes TEXT DEFAULT '',
+      status TEXT DEFAULT 'new',
+      created_at TEXT DEFAULT (datetime('now'))
+    );
   `);
 
   // Seed real service categories & services catalog (zero fake users/leads/reviews)
@@ -291,6 +312,29 @@ export function initDb() {
   }
   if (!proCols.includes('referral_rewarded')) {
     db.exec('ALTER TABLE pro_profiles ADD COLUMN referral_rewarded INTEGER DEFAULT 0');
+  }
+  if (!proCols.includes('membership_tier')) {
+    db.exec("ALTER TABLE pro_profiles ADD COLUMN membership_tier TEXT DEFAULT 'free'");
+  }
+  if (!proCols.includes('auto_refill_enabled')) {
+    db.exec('ALTER TABLE pro_profiles ADD COLUMN auto_refill_enabled INTEGER DEFAULT 0');
+  }
+  if (!proCols.includes('auto_refill_threshold')) {
+    db.exec('ALTER TABLE pro_profiles ADD COLUMN auto_refill_threshold INTEGER DEFAULT 10');
+  }
+  if (!proCols.includes('auto_refill_pack')) {
+    db.exec("ALTER TABLE pro_profiles ADD COLUMN auto_refill_pack TEXT DEFAULT 'popular'");
+  }
+  if (!proCols.includes('annual_badge_expires')) {
+    db.exec("ALTER TABLE pro_profiles ADD COLUMN annual_badge_expires TEXT DEFAULT ''");
+  }
+
+  const reqCols = db.prepare('PRAGMA table_info(requests)').all().map((c) => c.name);
+  if (!reqCols.includes('is_urgent')) {
+    db.exec('ALTER TABLE requests ADD COLUMN is_urgent INTEGER DEFAULT 0');
+  }
+  if (!reqCols.includes('exclusive_pro_id')) {
+    db.exec('ALTER TABLE requests ADD COLUMN exclusive_pro_id INTEGER');
   }
 
   // Upgrade users table CHECK constraint on existing DBs to allow 'admin' role
