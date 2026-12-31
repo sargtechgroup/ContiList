@@ -907,7 +907,8 @@ app.get('/api/leads', authMiddleware, (req, res) => {
   const pro = db.prepare('SELECT * FROM pro_profiles WHERE user_id = ?').get(req.user.id);
   if (!pro) return res.status(404).json({ error: 'Pro profile not found' });
 
-  const { category = '', q = '' } = req.query;
+  const { category = 'mine', q = '' } = req.query;
+  const proCategories = parseJsonSafe(pro.categories_json, []);
   const rows = db
     .prepare(`
       SELECT r.*, u.name as customer_name, u.email as customer_email, u.phone as customer_phone,
@@ -932,18 +933,20 @@ app.get('/api/leads', authMiddleware, (req, res) => {
       photos,
       already_quoted: unlocked,
       credit_cost_usd: Number((r.credit_cost * CREDIT_PRICE_USD).toFixed(2)),
-      customer_name: unlocked ? r.customer_name : maskName(r.customer_name),
+      customer_name: unlocked ? r.customer_name : 'Verified Customer',
       company_name: r.company_name
         ? unlocked
           ? r.company_name
-          : 'Commercial / Business Client (Unlock to view)'
+          : 'Commercial Client'
         : '',
-      customer_email: unlocked ? r.customer_email : maskEmail(r.customer_email),
-      customer_phone: unlocked ? (r.customer_phone || 'Provided in chat') : maskPhone(r.customer_phone),
+      customer_email: unlocked ? r.customer_email : '',
+      customer_phone: unlocked ? (r.customer_phone || 'Provided in chat') : '',
     };
   });
 
-  if (category && category !== 'all') {
+  if (category === 'mine' && proCategories.length > 0) {
+    leads = leads.filter((l) => proCategories.includes(l.category_slug));
+  } else if (category && category !== 'all' && category !== 'mine') {
     leads = leads.filter((l) => l.category_slug === category);
   }
   if (q && String(q).trim()) {

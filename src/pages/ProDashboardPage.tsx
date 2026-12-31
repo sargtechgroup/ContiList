@@ -51,7 +51,7 @@ export function ProDashboardPage() {
   const [photos, setPhotos] = useState<ProPhoto[]>([]);
   const [packs, setPacks] = useState<CreditPack[]>([]);
   const [transactions, setTransactions] = useState<CreditTransaction[]>([]);
-  const [categoryFilter, setCategoryFilter] = useState('all');
+  const [categoryFilter, setCategoryFilter] = useState('mine');
   const [searchQ, setSearchQ] = useState('');
   const [loading, setLoading] = useState(true);
 
@@ -92,7 +92,7 @@ export function ProDashboardPage() {
   const loadData = () => {
     setLoading(true);
     const params = new URLSearchParams();
-    if (categoryFilter !== 'all') params.set('category', categoryFilter);
+    params.set('category', categoryFilter);
     if (searchQ.trim()) params.set('q', searchQ.trim());
 
     Promise.all([
@@ -421,6 +421,7 @@ export function ProDashboardPage() {
               onChange={(e) => setCategoryFilter(e.target.value)}
               className="px-4 py-2.5 rounded-xl bg-white border border-slate-200 text-sm focus:outline-none focus:border-blue-500"
             >
+              <option value="mine">My Matched Categories Only</option>
               <option value="all">All Categories</option>
               <option value="home-garden">Home & Garden</option>
               <option value="business-marketing">Business & Marketing</option>
@@ -459,10 +460,12 @@ export function ProDashboardPage() {
                           <span className="px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 text-xs font-semibold">
                             {lead.service_name}
                           </span>
-                          <span className="text-xs text-slate-500">
-                            Customer:{' '}
-                            <strong className="text-slate-800">{lead.customer_name}</strong>
-                          </span>
+                          {lead.already_quoted && (
+                            <span className="text-xs text-slate-500">
+                              Customer:{' '}
+                              <strong className="text-slate-800">{lead.customer_name}</strong>
+                            </span>
+                          )}
                           {lead.company_name && (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[11px] font-semibold">
                               <Building2 className="w-3 h-3" /> {lead.company_name}
@@ -537,34 +540,31 @@ export function ProDashboardPage() {
                           </span>
                         </div>
 
-                        {/* Contact Details Box (Locked vs Unlocked) */}
-                        <div
-                          className={`rounded-xl px-3.5 py-2.5 text-xs flex flex-wrap items-center gap-x-5 gap-y-1.5 border ${
-                            lead.already_quoted
-                              ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900'
-                              : 'bg-slate-50 border-slate-200/80 text-slate-600'
-                          }`}
-                        >
-                          <span className="inline-flex items-center gap-1.5 font-semibold">
-                            {lead.already_quoted ? (
-                              <>
-                                <Unlock className="w-3.5 h-3.5 text-emerald-600" /> Contact Unlocked:
-                              </>
-                            ) : (
-                              <>
-                                <Lock className="w-3.5 h-3.5 text-slate-400" /> Contact Locked:
-                              </>
-                            )}
-                          </span>
-                          <span className="inline-flex items-center gap-1">
-                            <Phone className="w-3.5 h-3.5 opacity-70" />
-                            {lead.customer_phone}
-                          </span>
-                          <span className="inline-flex items-center gap-1">
-                            <Mail className="w-3.5 h-3.5 opacity-70" />
-                            {lead.customer_email}
-                          </span>
-                        </div>
+                        {/* Contact Details Box (Fully Hidden Until Unlocked) */}
+                        {lead.already_quoted ? (
+                          <div className="rounded-xl px-3.5 py-2.5 text-xs flex flex-wrap items-center gap-x-5 gap-y-1.5 border bg-emerald-50/70 border-emerald-200 text-emerald-900">
+                            <span className="inline-flex items-center gap-1.5 font-semibold">
+                              <Unlock className="w-3.5 h-3.5 text-emerald-600" /> Contact Unlocked:
+                            </span>
+                            <span className="font-semibold">{lead.customer_name}</span>
+                            <span className="inline-flex items-center gap-1">
+                              <Phone className="w-3.5 h-3.5 opacity-70" />
+                              {lead.customer_phone}
+                            </span>
+                            <span className="inline-flex items-center gap-1">
+                              <Mail className="w-3.5 h-3.5 opacity-70" />
+                              {lead.customer_email}
+                            </span>
+                          </div>
+                        ) : (
+                          <div className="rounded-xl px-3.5 py-2.5 text-xs flex items-center gap-2 border bg-slate-50 border-slate-200/80 text-slate-600">
+                            <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                            <span>
+                              Customer name, phone & email are hidden until you unlock this lead (
+                              <strong>{lead.credit_cost} credits · ${usdCost.toFixed(2)}</strong>).
+                            </span>
+                          </div>
+                        )}
                       </div>
 
                       <div className="lg:w-56 shrink-0 flex flex-col justify-between items-stretch gap-3 lg:border-l lg:border-slate-100 lg:pl-5">
