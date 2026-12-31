@@ -14,6 +14,7 @@ import {
   MapPin,
 } from 'lucide-react';
 import { api } from '../lib/api';
+import { useAuth } from '../context/AuthContext';
 import type { DealItem } from '../types';
 
 const SPOTLIGHT_ITEMS = [
@@ -83,6 +84,7 @@ const SPOTLIGHT_ITEMS = [
 ];
 
 export function HomeFeatureSpotlight() {
+  const { user } = useAuth();
   const [flags, setFlags] = useState<Record<string, boolean>>({});
   const [deals, setDeals] = useState<DealItem[]>([]);
 
@@ -96,15 +98,18 @@ export function HomeFeatureSpotlight() {
   }, []);
 
   const activeItems = SPOTLIGHT_ITEMS.filter((item) => Boolean(flags[item.flag]));
-  const anyPhase5 = [
-    'pro_os_saas',
-    'contilist_pay',
-    'oem_install_api',
-    'sponsored_auctions',
-    'enterprise_slas',
-    'home_auto_warranty',
-    'pro_working_capital',
-  ].some((k) => Boolean(flags[k]));
+  const isProOrAdmin = user?.role === 'pro' || user?.role === 'admin';
+  const anyPhase5 =
+    isProOrAdmin &&
+    [
+      'pro_os_saas',
+      'contilist_pay',
+      'oem_install_api',
+      'sponsored_auctions',
+      'enterprise_slas',
+      'home_auto_warranty',
+      'pro_working_capital',
+    ].some((k) => Boolean(flags[k]));
 
   if (activeItems.length === 0 && !anyPhase5) return null;
 

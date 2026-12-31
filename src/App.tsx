@@ -58,7 +58,7 @@ export function App() {
               <Route path="/instant-book" element={<InstantBookPage />} />
               <Route path="/commercial" element={<CommercialContractsPage />} />
               <Route path="/enterprise" element={<Phase5EnterprisePage />} />
-              <Route path="/global-suite" element={<Phase6HubPage initialTab="intl_expansion" />} />
+              <Route path="/global-suite" element={<Phase6HubPage initialTab="contractor_payroll" />} />
               <Route path="/homefax" element={<Phase6HubPage initialTab="homefax_reports" />} />
               <Route path="/services/:serviceSlug" element={<CityServiceLandingPage />} />
               <Route path="/services/:serviceSlug/:citySlug" element={<CityServiceLandingPage />} />

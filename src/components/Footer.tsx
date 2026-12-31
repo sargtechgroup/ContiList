@@ -37,6 +37,7 @@ export function Footer() {
               <li><Link to="/instant-book" className="hover:text-white transition-colors">Instant Book (Fixed Price)</Link></li>
               <li><Link to="/care" className="hover:text-white transition-colors">ContiList Care ($19/mo)</Link></li>
               <li><Link to="/deals" className="hover:text-white transition-colors">Local Deals & Coupons</Link></li>
+              <li><Link to="/homefax" className="hover:text-white transition-colors">HomeFax & AutoFax Reports</Link></li>
               <li><Link to="/calculator" className="hover:text-white transition-colors">Free Cost Calculator</Link></li>
               <li><Link to="/commercial" className="hover:text-white transition-colors">Commercial & Insurance Claims</Link></li>
               <li><Link to="/partners" className="hover:text-white transition-colors">B2B & City Partners</Link></li>
@@ -51,9 +52,8 @@ export function Footer() {
             <ul className="space-y-2.5 text-sm">
               <li><Link to="/signup?role=pro" className="hover:text-white transition-colors">Join as a Pro</Link></li>
               <li><Link to="/pro" className="hover:text-white transition-colors">Pro Lead Marketplace</Link></li>
-              <li><Link to="/enterprise" className="hover:text-white transition-colors">Enterprise, Pro OS & Fintech</Link></li>
-              <li><Link to="/global-suite" className="hover:text-white transition-colors">Global Markets & Trade Payroll</Link></li>
-              <li><Link to="/homefax" className="hover:text-white transition-colors">HomeFax & AutoFax Reports</Link></li>
+              <li><Link to="/enterprise" className="hover:text-white transition-colors">Pro OS & Business Suite</Link></li>
+              <li><Link to="/global-suite" className="hover:text-white transition-colors">Trade Payroll & Partner Hub</Link></li>
               <li><Link to="/login" className="hover:text-white transition-colors">Pro Sign In</Link></li>
               <li><Link to="/messages" className="hover:text-white transition-colors">Client Messaging</Link></li>
             </ul>

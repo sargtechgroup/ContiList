@@ -143,14 +143,13 @@ export function Phase5EnterprisePage() {
       <div className="bg-slate-950 text-white rounded-3xl p-7 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400 text-slate-950 text-[10px] font-extrabold uppercase mb-2">
-            Phase 5 ($20M Scale) • Enterprise, Pro OS & Fintech Suite
+            ContiList Business &amp; Pro Suite
           </div>
           <h1 className="font-display text-2xl sm:text-4xl font-extrabold">
-            ContiList Operating System & Financial Rails
+            ContiList Pro OS, Payments &amp; Enterprise Solutions
           </h1>
           <p className="text-xs sm:text-sm text-slate-300 mt-1">
-            Each module is controlled live from <strong>/admin → Features (On/Off)</strong>. Turn
-            any module ON when you are ready to launch it.
+            Built for verified contractors, service fleets, retail partners, and enterprise property groups.
           </p>
         </div>
         {user?.role === 'admin' && (
@@ -158,7 +157,7 @@ export function Phase5EnterprisePage() {
             to="/admin"
             className="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold shrink-0"
           >
-            Manage On/Off in /admin
+            Manage Modules
           </Link>
         )}
       </div>
@@ -208,35 +207,47 @@ export function Phase5EnterprisePage() {
       )}
 
       {/* Module Workspace */}
-      {!isEnabled ? (
+      {!user || (user.role !== 'pro' && user.role !== 'admin') ? (
+        <div className="bg-white rounded-3xl border border-slate-200 p-10 text-center space-y-3">
+          <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center mx-auto">
+            <Lock className="w-6 h-6" />
+          </div>
+          <h2 className="font-display text-xl font-extrabold text-slate-900">
+            Verified Pro Account Required
+          </h2>
+          <p className="text-xs sm:text-sm text-slate-600 max-w-md mx-auto">
+            ContiList Pro OS, Payments, Sponsored Auctions, and Working Capital are exclusively
+            available to signed-in ContiList professionals.
+          </p>
+          <div className="flex items-center justify-center gap-3 pt-1">
+            <Link to="/login" className="px-5 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold">
+              Pro Sign In
+            </Link>
+            <Link to="/signup?role=pro" className="px-5 py-2.5 rounded-xl bg-blue-600 text-white text-xs font-bold">
+              Join as a Pro
+            </Link>
+          </div>
+        </div>
+      ) : !isEnabled ? (
         <div className="bg-white rounded-3xl border border-slate-200 p-10 text-center space-y-3">
           <div className="w-12 h-12 rounded-2xl bg-slate-100 text-slate-500 flex items-center justify-center mx-auto">
             <Lock className="w-6 h-6" />
           </div>
           <h2 className="font-display text-xl font-extrabold text-slate-900">
-            This Module is Currently Deactivated
+            Coming Soon in Your Region
           </h2>
           <p className="text-xs sm:text-sm text-slate-600 max-w-md mx-auto">
-            To activate <strong>{MODULES.find((m) => m.key === activeMod)?.label}</strong>, sign in
-            as Admin and flip it ON inside <strong>/admin → Features (On/Off)</strong>.
+            <strong>{MODULES.find((m) => m.key === activeMod)?.label}</strong> is not yet active in
+            your region. Check back soon!
           </p>
           {user?.role === 'admin' && (
             <Link
               to="/admin"
               className="inline-flex px-5 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold"
             >
-              Open /admin → Features (On/Off)
+              Activate in Admin Portal
             </Link>
           )}
-        </div>
-      ) : !user && activeMod !== 'sponsored_auctions' ? (
-        <div className="bg-white rounded-3xl border border-slate-200 p-10 text-center space-y-3">
-          <h2 className="font-display text-xl font-bold text-slate-900">
-            Sign in to use {MODULES.find((m) => m.key === activeMod)?.label}
-          </h2>
-          <Link to="/signup" className="inline-flex px-5 py-2.5 rounded-xl bg-blue-600 text-white text-xs font-bold">
-            Sign In / Create Account
-          </Link>
         </div>
       ) : (
         <div className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 space-y-6">

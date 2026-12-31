@@ -90,54 +90,63 @@ export function Phase6HubPage({ initialTab = 'intl_expansion' }: { initialTab?: 
     a.click();
   };
 
+  const isHomeFaxOnly = initialTab === 'homefax_reports';
+  const isProOrAdmin = user?.role === 'pro' || user?.role === 'admin';
+
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-6">
       <div className="bg-gradient-to-r from-slate-950 via-indigo-950 to-slate-900 text-white rounded-3xl p-7 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400 text-slate-950 text-[10px] font-extrabold uppercase mb-2">
-            Phase 6 ($100M+ Scale) • Global, Payroll & HomeFax Suite
+            {isHomeFaxOnly ? 'ContiList HomeFax & AutoFax' : 'ContiList Pro Tools & Global Partners'}
           </div>
           <h1 className="font-display text-2xl sm:text-4xl font-extrabold">
-            International Expansion, Trade Payroll & HomeFax Ledger
+            {isHomeFaxOnly
+              ? 'Verified Home & Vehicle Service History Reports'
+              : 'Contractor Payroll & International Partner Hub'}
           </h1>
           <p className="text-xs sm:text-sm text-slate-300 mt-1">
-            Toggle any module live from <strong>/admin → Features (On/Off)</strong>.
+            {isHomeFaxOnly
+              ? 'Look up verified ContiList maintenance, HVAC, roofing, and auto repair records before you buy or sell.'
+              : 'Built exclusively for verified ContiList contractors and regional launch partners.'}
           </p>
         </div>
       </div>
 
-      {/* Tab Switcher */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        {[
-          { key: 'intl_expansion' as P6Tab, label: 'International (UK, AU & EU)', sub: 'GBP · AUD · EUR · VAT/GST', icon: Globe },
-          { key: 'contractor_payroll' as P6Tab, label: 'Contractor Payroll & T4A/1099', sub: '$49/mo + $8/tech', icon: Users },
-          { key: 'homefax_reports' as P6Tab, label: 'HomeFax & AutoFax Reports', sub: '$29 – $49 Verified History', icon: FileCheck2 },
-        ].map((t) => {
-          const Icon = t.icon;
-          const active = tab === t.key;
-          const on = Boolean(flags[t.key]);
-          return (
-            <button
-              key={t.key}
-              type="button"
-              onClick={() => setTab(t.key)}
-              className={`p-4 rounded-2xl border text-left transition-all cursor-pointer flex items-center gap-3 ${
-                active
-                  ? 'bg-slate-900 text-white border-slate-900 shadow-md'
-                  : 'bg-white border-slate-200 hover:border-blue-400 text-slate-800'
-              }`}
-            >
-              <Icon className={`w-5 h-5 shrink-0 ${active ? 'text-amber-400' : 'text-blue-600'}`} />
-              <div>
-                <div className="text-xs font-extrabold">{t.label}</div>
-                <div className={`text-[11px] ${active ? 'text-slate-300' : 'text-slate-500'}`}>
-                  {on ? t.sub : 'Inactive (Admin Controlled)'}
+      {/* Tab Switcher — only shown on Pro/Partner hub (never exposes contractor tools on /homefax) */}
+      {!isHomeFaxOnly && isProOrAdmin && (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {[
+            { key: 'contractor_payroll' as P6Tab, label: 'Contractor Payroll & T4A/1099', sub: '$49/mo + $8/tech', icon: Users },
+            { key: 'intl_expansion' as P6Tab, label: 'International Partners (UK, AU & EU)', sub: 'GBP · AUD · EUR · VAT/GST', icon: Globe },
+            { key: 'homefax_reports' as P6Tab, label: 'HomeFax & AutoFax Ledger', sub: 'Log Verified Pro Repairs', icon: FileCheck2 },
+          ].map((t) => {
+            const Icon = t.icon;
+            const active = tab === t.key;
+            const on = Boolean(flags[t.key]);
+            return (
+              <button
+                key={t.key}
+                type="button"
+                onClick={() => setTab(t.key)}
+                className={`p-4 rounded-2xl border text-left transition-all cursor-pointer flex items-center gap-3 ${
+                  active
+                    ? 'bg-slate-900 text-white border-slate-900 shadow-md'
+                    : 'bg-white border-slate-200 hover:border-blue-400 text-slate-800'
+                }`}
+              >
+                <Icon className={`w-5 h-5 shrink-0 ${active ? 'text-amber-400' : 'text-blue-600'}`} />
+                <div>
+                  <div className="text-xs font-extrabold">{t.label}</div>
+                  <div className={`text-[11px] ${active ? 'text-slate-300' : 'text-slate-500'}`}>
+                    {on ? t.sub : 'Coming Soon'}
+                  </div>
                 </div>
-              </div>
-            </button>
-          );
-        })}
-      </div>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {msg && (
         <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
@@ -150,12 +159,31 @@ export function Phase6HubPage({ initialTab = 'intl_expansion' }: { initialTab?: 
         </div>
       )}
 
-      {!enabled ? (
+      {!isHomeFaxOnly && !isProOrAdmin ? (
+        <div className="bg-white rounded-3xl border border-slate-200 p-10 text-center space-y-3">
+          <Lock className="w-8 h-8 text-blue-600 mx-auto" />
+          <h2 className="font-display text-xl font-bold text-slate-900">
+            Contractor / Pro Account Required
+          </h2>
+          <p className="text-xs sm:text-sm text-slate-600 max-w-md mx-auto">
+            Trade Payroll, CRA T4A / IRS 1099 automation, and International Partner tools are only
+            available to signed-in ContiList professionals.
+          </p>
+          <div className="flex items-center justify-center gap-3 pt-1">
+            <Link to="/login" className="px-5 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold">
+              Pro Sign In
+            </Link>
+            <Link to="/signup?role=pro" className="px-5 py-2.5 rounded-xl bg-blue-600 text-white text-xs font-bold">
+              Join as a Pro
+            </Link>
+          </div>
+        </div>
+      ) : !enabled ? (
         <div className="bg-white rounded-3xl border border-slate-200 p-10 text-center space-y-3">
           <Lock className="w-8 h-8 text-slate-400 mx-auto" />
-          <h2 className="font-display text-xl font-bold text-slate-900">Module Deactivated by Admin</h2>
+          <h2 className="font-display text-xl font-bold text-slate-900">Coming Soon in Your Region</h2>
           <p className="text-xs text-slate-600">
-            Activate this module in <strong>/admin → Features (On/Off)</strong> to make it live.
+            This feature is currently being rolled out. Check back soon!
           </p>
         </div>
       ) : (
