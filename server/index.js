@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
 import { db, initDb } from './db.js';
-import { signToken, authMiddleware, optionalAuth } from './auth.js';
+import { signToken, authMiddleware, adminMiddleware, optionalAuth } from './auth.js';
 import { searchLocationsNA, reverseGeocodeNA, detectLocationByIp } from './locations.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -804,7 +804,7 @@ app.post('/api/pros/me/verification', authMiddleware, (req, res) => {
 });
 
 // --- ADMIN PRO VETTING QUEUE ---
-app.get('/api/admin/pros/vetting', (_req, res) => {
+app.get('/api/admin/pros/vetting', adminMiddleware, (_req, res) => {
   const rows = db
     .prepare(`
       SELECT p.*, u.uuid as user_uuid, u.name as owner_name, u.email as owner_email, u.phone as owner_phone
@@ -816,7 +816,7 @@ app.get('/api/admin/pros/vetting', (_req, res) => {
   res.json(rows.map(hydratePro));
 });
 
-app.patch('/api/admin/pros/:id/vetting', (req, res) => {
+app.patch('/api/admin/pros/:id/vetting', adminMiddleware, (req, res) => {
   const proId = Number(req.params.id);
   const { status, notes = '' } = req.body || {};
   if (!['verified', 'pending', 'rejected'].includes(status)) {
@@ -858,7 +858,7 @@ app.patch('/api/admin/pros/:id/vetting', (req, res) => {
 });
 
 // --- FULL ADMIN SITE ENDPOINTS ---
-app.get('/api/admin/overview', (_req, res) => {
+app.get('/api/admin/overview', adminMiddleware, (_req, res) => {
   const usersCount = db.prepare('SELECT COUNT(*) as c FROM users').get().c;
   const prosCount = db.prepare('SELECT COUNT(*) as c FROM pro_profiles').get().c;
   const pendingVetting = db
@@ -884,7 +884,7 @@ app.get('/api/admin/overview', (_req, res) => {
   });
 });
 
-app.get('/api/admin/users', (_req, res) => {
+app.get('/api/admin/users', adminMiddleware, (_req, res) => {
   const rows = db
     .prepare(`
       SELECT u.id, u.uuid, u.name, u.email, u.role, u.phone, u.location, u.created_at,
@@ -897,7 +897,7 @@ app.get('/api/admin/users', (_req, res) => {
   res.json(rows);
 });
 
-app.post('/api/admin/pros/:id/credits', (req, res) => {
+app.post('/api/admin/pros/:id/credits', adminMiddleware, (req, res) => {
   const proId = Number(req.params.id);
   const delta = Number(req.body?.delta || 0);
   const reason = String(req.body?.reason || 'Admin credit adjustment / refund').trim();
@@ -914,7 +914,7 @@ app.post('/api/admin/pros/:id/credits', (req, res) => {
   res.json({ ok: true });
 });
 
-app.get('/api/admin/requests', (_req, res) => {
+app.get('/api/admin/requests', adminMiddleware, (_req, res) => {
   const rows = db
     .prepare(`
       SELECT r.*, u.name as customer_name, u.email as customer_email,
@@ -927,7 +927,7 @@ app.get('/api/admin/requests', (_req, res) => {
   res.json(rows);
 });
 
-app.delete('/api/admin/requests/:id', (req, res) => {
+app.delete('/api/admin/requests/:id', adminMiddleware, (req, res) => {
   db.prepare('DELETE FROM requests WHERE id = ?').run(Number(req.params.id));
   res.json({ ok: true });
 });
@@ -1105,7 +1105,7 @@ app.delete('/api/deals/:id', authMiddleware, (req, res) => {
   res.json({ ok: true });
 });
 
-app.delete('/api/admin/deals/:id', (req, res) => {
+app.delete('/api/admin/deals/:id', adminMiddleware, (req, res) => {
   db.prepare('DELETE FROM deals WHERE id = ?').run(Number(req.params.id));
   res.json({ ok: true });
 });

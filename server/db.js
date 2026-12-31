@@ -1,10 +1,28 @@
 import { DatabaseSync } from 'node:sqlite';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import bcrypt from 'bcryptjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const dbPath = path.join(__dirname, 'contilist.db');
+
+// Load local .env if present (gitignored)
+for (const envPath of [path.join(__dirname, '..', '.env'), path.join(__dirname, '.env')]) {
+  if (fs.existsSync(envPath)) {
+    const lines = fs.readFileSync(envPath, 'utf8').split(/\r?\n/);
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
+      const eq = trimmed.indexOf('=');
+      if (eq === -1) continue;
+      const k = trimmed.slice(0, eq).trim();
+      const v = trimmed.slice(eq + 1).trim().replace(/^["']|["']$/g, '');
+      if (k && !(k in process.env)) process.env[k] = v;
+    }
+  }
+}
 
 export const db = new DatabaseSync(dbPath);
 db.exec('PRAGMA foreign_keys = ON;');
@@ -18,7 +36,7 @@ export function initDb() {
       name TEXT NOT NULL,
       email TEXT NOT NULL UNIQUE,
       password_hash TEXT NOT NULL,
-      role TEXT NOT NULL CHECK(role IN ('customer', 'pro')),
+      role TEXT NOT NULL CHECK(role IN ('customer', 'pro', 'admin')),
       phone TEXT DEFAULT '',
       location TEXT DEFAULT '',
       avatar_color TEXT DEFAULT '#2563eb',
@@ -209,6 +227,53 @@ export function initDb() {
   }
   if (!proCols.includes('priority_since')) {
     db.exec("ALTER TABLE pro_profiles ADD COLUMN priority_since TEXT DEFAULT ''");
+  }
+
+  // Upgrade users table CHECK constraint on existing DBs to allow 'admin' role
+  const usersSql = db
+    .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'")
+    .get()?.sql;
+  if (usersSql && !usersSql.includes("'admin'")) {
+    db.exec('PRAGMA foreign_keys = OFF;');
+    db.exec(`
+      BEGIN TRANSACTION;
+      CREATE TABLE users_new (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        uuid TEXT UNIQUE,
+        name TEXT NOT NULL,
+        email TEXT NOT NULL UNIQUE,
+        password_hash TEXT NOT NULL,
+        role TEXT NOT NULL CHECK(role IN ('customer', 'pro', 'admin')),
+        phone TEXT DEFAULT '',
+        location TEXT DEFAULT '',
+        avatar_color TEXT DEFAULT '#2563eb',
+        created_at TEXT DEFAULT (datetime('now'))
+      );
+      INSERT INTO users_new (id, uuid, name, email, password_hash, role, phone, location, avatar_color, created_at)
+      SELECT id, uuid, name, email, password_hash, role, phone, location, avatar_color, created_at FROM users;
+      DROP TABLE users;
+      ALTER TABLE users_new RENAME TO users;
+      COMMIT;
+    `);
+    db.exec('PRAGMA foreign_keys = ON;');
+  }
+
+  // Ensure configured Admin account exists (credentials from .env / environment variables)
+  const adminEmail = String(process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+  const adminPass = String(process.env.ADMIN_PASSWORD || '');
+  if (adminEmail && adminPass) {
+    const existingAdmin = db.prepare('SELECT id FROM users WHERE email = ?').get(adminEmail);
+    const hash = bcrypt.hashSync(adminPass, 10);
+    if (existingAdmin) {
+      db.prepare("UPDATE users SET role = 'admin', password_hash = ? WHERE id = ?").run(
+        hash,
+        existingAdmin.id
+      );
+    } else {
+      db.prepare(
+        "INSERT INTO users (uuid, name, email, password_hash, role, location, avatar_color) VALUES (?, 'ContiList Admin', ?, ?, 'admin', 'Canada & USA', '#0f172a')"
+      ).run(crypto.randomUUID(), adminEmail, hash);
+    }
   }
 }
 

@@ -3,7 +3,7 @@ export interface User {
   uuid: string;
   name: string;
   email: string;
-  role: 'customer' | 'pro';
+  role: 'customer' | 'pro' | 'admin';
   phone: string;
   location: string;
   avatar_color: string;

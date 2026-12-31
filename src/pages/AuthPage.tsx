@@ -101,7 +101,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
     try {
       if (mode === 'login') {
         const u = await login(email, password);
-        navigate(u.role === 'pro' ? '/pro' : '/dashboard');
+        navigate(u.role === 'admin' ? '/admin' : u.role === 'pro' ? '/pro' : '/dashboard');
       } else {
         const selectedCats = Array.from(
           new Set([

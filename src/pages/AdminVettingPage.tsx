@@ -13,8 +13,10 @@ import {
   Trash2,
   Coins,
   LayoutDashboard,
+  Lock,
 } from 'lucide-react';
 import { api } from '../lib/api';
+import { useAuth } from '../context/AuthContext';
 import type { DealItem, ProProfile } from '../types';
 
 interface AdminOverview {
@@ -56,6 +58,12 @@ interface AdminRequestRow {
 }
 
 export function AdminVettingPage() {
+  const { user, login } = useAuth();
+  const [adminEmail, setAdminEmail] = useState('');
+  const [adminPassword, setAdminPassword] = useState('');
+  const [authError, setAuthError] = useState('');
+  const [signingIn, setSigningIn] = useState(false);
+
   const [tab, setTab] = useState<'overview' | 'vetting' | 'users' | 'requests' | 'deals'>('overview');
   const [overview, setOverview] = useState<AdminOverview | null>(null);
   const [pros, setPros] = useState<ProProfile[]>([]);
@@ -87,8 +95,88 @@ export function AdminVettingPage() {
   };
 
   useEffect(() => {
-    loadAll();
-  }, []);
+    if (user?.role === 'admin') {
+      loadAll();
+    } else {
+      setLoading(false);
+    }
+  }, [user?.role]);
+
+  const handleAdminLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError('');
+    setSigningIn(true);
+    try {
+      const u = await login(adminEmail, adminPassword);
+      if (u.role !== 'admin') {
+        setAuthError('This account does not have Admin privileges.');
+      }
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Invalid admin credentials.');
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
+  if (!user || user.role !== 'admin') {
+    return (
+      <div className="max-w-md mx-auto px-4 py-16">
+        <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-8">
+          <div className="w-12 h-12 rounded-2xl bg-slate-900 text-white flex items-center justify-center mx-auto mb-4">
+            <Lock className="w-6 h-6" />
+          </div>
+          <h1 className="font-display text-2xl font-extrabold text-slate-900 text-center">
+            ContiList Admin Sign In
+          </h1>
+          <p className="text-xs text-slate-500 text-center mt-1 mb-6">
+            Authorized ContiList administrators only.
+          </p>
+
+          {authError && (
+            <div className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs">
+              {authError}
+            </div>
+          )}
+
+          <form onSubmit={handleAdminLogin} className="space-y-4">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Admin Email
+              </label>
+              <input
+                type="email"
+                required
+                value={adminEmail}
+                onChange={(e) => setAdminEmail(e.target.value)}
+                placeholder="admin@contilist.com"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-blue-500"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Password
+              </label>
+              <input
+                type="password"
+                required
+                value={adminPassword}
+                onChange={(e) => setAdminPassword(e.target.value)}
+                placeholder="••••••••"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-blue-500"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={signingIn}
+              className="w-full py-3 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white text-sm font-bold cursor-pointer"
+            >
+              {signingIn ? 'Verifying...' : 'Sign In to Admin Portal'}
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
 
   const handleDecision = async (proId: number, status: 'verified' | 'rejected' | 'pending') => {
     setBanner('');

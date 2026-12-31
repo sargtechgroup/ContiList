@@ -156,11 +156,15 @@ export function Navbar() {
               </Link>
 
               <Link
-                to={user.role === 'pro' ? '/pro' : '/dashboard'}
+                to={user.role === 'admin' ? '/admin' : user.role === 'pro' ? '/pro' : '/dashboard'}
                 className="flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors"
               >
                 <LayoutDashboard className="w-4 h-4" />
-                {user.role === 'pro' ? 'Pro Leads' : 'My Requests'}
+                {user.role === 'admin'
+                  ? 'Admin Panel'
+                  : user.role === 'pro'
+                  ? 'Pro Leads'
+                  : 'My Requests'}
               </Link>
 
               <div className="flex items-center gap-2 pl-2 border-l border-slate-200">
