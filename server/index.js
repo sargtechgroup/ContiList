@@ -1633,6 +1633,91 @@ app.delete('/api/admin/deals/:id', adminMiddleware, (req, res) => {
   res.json({ ok: true });
 });
 
+// --- ADMIN CATEGORIES & SERVICES MANAGER ---
+app.post('/api/admin/categories', adminMiddleware, (req, res) => {
+  const { name, icon = 'Wrench', description = '', image_url = '', featured = true } = req.body || {};
+  const cleanName = clampText(name, 80);
+  if (!cleanName) return res.status(400).json({ error: 'Category name is required.' });
+
+  const slug = cleanName
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+  if (!slug) return res.status(400).json({ error: 'Invalid category name.' });
+
+  const existing = db.prepare('SELECT id FROM categories WHERE slug = ?').get(slug);
+  if (existing) return res.status(409).json({ error: 'A category with that name already exists.' });
+
+  const safeImg =
+    sanitizeHttpUrl(image_url) ||
+    'https://images.unsplash.com/photo-1581578731548-c64695cc6952?auto=format&fit=crop&w=800&q=80';
+
+  const ins = db
+    .prepare(
+      'INSERT INTO categories (slug, name, icon, description, image_url, featured) VALUES (?, ?, ?, ?, ?, ?)'
+    )
+    .run(slug, cleanName, clampText(icon, 30) || 'Wrench', clampText(description, 240) || `Find vetted ${cleanName.toLowerCase()} professionals near you.`, safeImg, featured ? 1 : 0);
+
+  const created = db.prepare('SELECT * FROM categories WHERE id = ?').get(Number(ins.lastInsertRowid));
+  logAdminAudit(req.user.id, 'create_category', `category:${slug}`, cleanName);
+  res.status(201).json(created);
+});
+
+app.delete('/api/admin/categories/:id', adminMiddleware, (req, res) => {
+  const id = Number(req.params.id);
+  db.prepare('DELETE FROM categories WHERE id = ?').run(id);
+  logAdminAudit(req.user.id, 'delete_category', `category:${id}`, '');
+  res.json({ ok: true });
+});
+
+app.post('/api/admin/services', adminMiddleware, (req, res) => {
+  const { category_id, name, avg_price = '$75 - $300', credit_cost = 4, popular = true } = req.body || {};
+  const cleanName = clampText(name, 80);
+  if (!category_id || !cleanName) {
+    return res.status(400).json({ error: 'Category and service name are required.' });
+  }
+  const cat = db.prepare('SELECT id FROM categories WHERE id = ?').get(Number(category_id));
+  if (!cat) return res.status(404).json({ error: 'Category not found.' });
+
+  const slug = cleanName
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+  const existing = db.prepare('SELECT id FROM services WHERE slug = ?').get(slug);
+  if (existing) return res.status(409).json({ error: 'A service with that name already exists.' });
+
+  const defaultQuestions = [
+    {
+      key: 'scope',
+      label: `What best describes your ${cleanName.toLowerCase()} need?`,
+      options: ['One-time service', 'Regular / recurring', 'Urgent / same-day', 'Large or commercial order'],
+    },
+    {
+      key: 'serviceLocation',
+      label: 'Preferred service option?',
+      options: ['Pickup & Delivery', 'Drop off at location', 'At my home / business', 'Flexible'],
+    },
+  ];
+
+  const credits = Math.min(Math.max(Number(credit_cost) || 4, 1), 25);
+  const ins = db
+    .prepare(
+      'INSERT INTO services (category_id, slug, name, popular, avg_price, credit_cost, questions_json) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    )
+    .run(cat.id, slug, cleanName, popular ? 1 : 0, clampText(avg_price, 60), credits, JSON.stringify(defaultQuestions));
+
+  const created = db.prepare('SELECT * FROM services WHERE id = ?').get(Number(ins.lastInsertRowid));
+  logAdminAudit(req.user.id, 'create_service', `service:${slug}`, `${cleanName} (${credits} cr)`);
+  res.status(201).json(created);
+});
+
+app.delete('/api/admin/services/:id', adminMiddleware, (req, res) => {
+  const id = Number(req.params.id);
+  db.prepare('DELETE FROM services WHERE id = ?').run(id);
+  logAdminAudit(req.user.id, 'delete_service', `service:${id}`, '');
+  res.json({ ok: true });
+});
+
 app.get('/api/pricing/credits', (_req, res) => {
   res.json({
     pricePerCreditUsd: CREDIT_PRICE_USD,

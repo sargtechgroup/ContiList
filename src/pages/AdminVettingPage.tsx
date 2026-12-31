@@ -24,6 +24,7 @@ import {
 import { api, getToken } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { AdminContitiserTab } from '../components/AdminContitiserTab';
+import { AdminCatalogTab } from '../components/AdminCatalogTab';
 import type { DealItem, ProProfile } from '../types';
 
 interface AdminOverview {
@@ -93,7 +94,7 @@ export function AdminVettingPage() {
   const [authError, setAuthError] = useState('');
   const [signingIn, setSigningIn] = useState(false);
 
-  const [tab, setTab] = useState<'overview' | 'vetting' | 'users' | 'requests' | 'deals' | 'contitiser' | 'security'>('overview');
+  const [tab, setTab] = useState<'overview' | 'vetting' | 'users' | 'requests' | 'deals' | 'catalog' | 'contitiser' | 'security'>('overview');
   const [overview, setOverview] = useState<AdminOverview | null>(null);
   const [pros, setPros] = useState<ProProfile[]>([]);
   const [users, setUsers] = useState<AdminUserRow[]>([]);
@@ -355,6 +356,7 @@ export function AdminVettingPage() {
           { id: 'users', label: `Users & Credits (${users.length})` },
           { id: 'requests', label: `Leads Moderation (${requests.length})` },
           { id: 'deals', label: `Local Deals (${deals.length})` },
+          { id: 'catalog', label: 'Categories & Services' },
           { id: 'contitiser', label: 'Contitiser Ads' },
           { id: 'security', label: 'Security & Backups' },
         ].map((t) => (
@@ -369,6 +371,7 @@ export function AdminVettingPage() {
                   | 'users'
                   | 'requests'
                   | 'deals'
+                  | 'catalog'
                   | 'contitiser'
                   | 'security'
               )
@@ -788,6 +791,9 @@ export function AdminVettingPage() {
               )}
             </div>
           )}
+
+          {/* CATEGORIES & SERVICES MANAGER TAB */}
+          {tab === 'catalog' && <AdminCatalogTab />}
 
           {/* CONTITISER AUTOMATED ADVERTISING TAB */}
           {tab === 'contitiser' && <AdminContitiserTab />}

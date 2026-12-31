@@ -10,7 +10,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
 import { LocationAutocomplete } from '../components/LocationAutocomplete';
-import type { ServiceItem } from '../types';
+import type { Category, ServiceItem } from '../types';
 
 export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
   const navigate = useNavigate();
@@ -34,6 +34,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
   const [website, setWebsite] = useState('');
   const [tagline, setTagline] = useState('');
   const [category, setCategory] = useState('home-garden');
+  const [allCategories, setAllCategories] = useState<Category[]>([]);
   const [allServices, setAllServices] = useState<ServiceItem[]>([]);
   const [selectedServices, setSelectedServices] = useState<string[]>([]);
   const [serviceRadius, setServiceRadius] = useState(25);
@@ -106,8 +107,14 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
 
   useEffect(() => {
     if (mode === 'signup') {
-      api<ServiceItem[]>('/api/services')
-        .then(setAllServices)
+      Promise.all([
+        api<Category[]>('/api/categories'),
+        api<ServiceItem[]>('/api/services'),
+      ])
+        .then(([cats, svcs]) => {
+          setAllCategories(cats);
+          setAllServices(svcs);
+        })
         .catch(() => {});
     }
   }, [mode]);
@@ -395,15 +402,18 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
                       onChange={(e) => setCategory(e.target.value)}
                       className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:border-blue-500"
                     >
-                      <option value="home-garden">Home, Trades & Contractors</option>
-                      <option value="auto-services">Auto Services</option>
-                      <option value="business-marketing">Business & Marketing</option>
-                      <option value="health-wellness">Health & Wellness</option>
-                      <option value="events-entertainment">Events & Entertainment</option>
-                      <option value="lessons-training">Lessons & Training</option>
-                      <option value="photography-video">Photography & Video</option>
-                      <option value="tech-it">Tech & IT Support</option>
-                      <option value="legal-financial">Legal & Financial</option>
+                      {allCategories.length > 0 ? (
+                        allCategories.map((c) => (
+                          <option key={c.slug} value={c.slug}>
+                            {c.name}
+                          </option>
+                        ))
+                      ) : (
+                        <>
+                          <option value="home-garden">Home, Trades & Contractors</option>
+                          <option value="auto-services">Auto Services</option>
+                        </>
+                      )}
                     </select>
                   </div>
 
