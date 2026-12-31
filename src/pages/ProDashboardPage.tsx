@@ -93,6 +93,7 @@ export function ProDashboardPage() {
   const [startingPrice, setStartingPrice] = useState('');
   const [profileSaved, setProfileSaved] = useState('');
   const [copiedUuid, setCopiedUuid] = useState(false);
+  const [copiedRef, setCopiedRef] = useState(false);
 
   const [bannerMsg, setBannerMsg] = useState('');
 
@@ -345,20 +346,37 @@ export function ProDashboardPage() {
             <strong className="text-white">$2.50 / credit</strong>
           </p>
           {user.uuid && (
-            <button
-              type="button"
-              onClick={() => {
-                navigator.clipboard?.writeText(user.uuid);
-                setCopiedUuid(true);
-                setTimeout(() => setCopiedUuid(false), 1800);
-              }}
-              className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-mono text-slate-300 cursor-pointer"
-              title="Click to copy your Account UUID"
-            >
-              <span>UUID: {user.uuid}</span>
-              <Copy className="w-3 h-3 text-slate-400" />
-              {copiedUuid && <span className="text-emerald-400 font-sans font-semibold">Copied!</span>}
-            </button>
+            <div className="mt-2.5 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText(user.uuid);
+                  setCopiedUuid(true);
+                  setTimeout(() => setCopiedUuid(false), 1800);
+                }}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-mono text-slate-300 cursor-pointer"
+                title="Click to copy your Account UUID"
+              >
+                <span>UUID: {user.uuid}</span>
+                <Copy className="w-3 h-3 text-slate-400" />
+                {copiedUuid && <span className="text-emerald-400 font-sans font-semibold">Copied!</span>}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const link = `${window.location.origin}/signup?role=pro&ref=${user.uuid}`;
+                  navigator.clipboard?.writeText(link);
+                  setCopiedRef(true);
+                  setTimeout(() => setCopiedRef(false), 2000);
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-[11px] font-semibold text-emerald-200 cursor-pointer"
+                title="Share with another trade pro — you both get +20 credits ($50 value) when verified!"
+              >
+                <Sparkles className="w-3 h-3 text-emerald-300" />
+                {copiedRef ? 'Referral Link Copied!' : 'Copy Pro Referral Link (+20 Free Credits)'}
+              </button>
+            </div>
           )}
         </div>
 

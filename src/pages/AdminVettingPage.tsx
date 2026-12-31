@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { api, getToken } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
+import { AdminContitiserTab } from '../components/AdminContitiserTab';
 import type { DealItem, ProProfile } from '../types';
 
 interface AdminOverview {
@@ -92,7 +93,7 @@ export function AdminVettingPage() {
   const [authError, setAuthError] = useState('');
   const [signingIn, setSigningIn] = useState(false);
 
-  const [tab, setTab] = useState<'overview' | 'vetting' | 'users' | 'requests' | 'deals' | 'security'>('overview');
+  const [tab, setTab] = useState<'overview' | 'vetting' | 'users' | 'requests' | 'deals' | 'contitiser' | 'security'>('overview');
   const [overview, setOverview] = useState<AdminOverview | null>(null);
   const [pros, setPros] = useState<ProProfile[]>([]);
   const [users, setUsers] = useState<AdminUserRow[]>([]);
@@ -354,13 +355,23 @@ export function AdminVettingPage() {
           { id: 'users', label: `Users & Credits (${users.length})` },
           { id: 'requests', label: `Leads Moderation (${requests.length})` },
           { id: 'deals', label: `Local Deals (${deals.length})` },
+          { id: 'contitiser', label: 'Contitiser Ads' },
           { id: 'security', label: 'Security & Backups' },
         ].map((t) => (
           <button
             key={t.id}
             type="button"
             onClick={() =>
-              setTab(t.id as 'overview' | 'vetting' | 'users' | 'requests' | 'deals' | 'security')
+              setTab(
+                t.id as
+                  | 'overview'
+                  | 'vetting'
+                  | 'users'
+                  | 'requests'
+                  | 'deals'
+                  | 'contitiser'
+                  | 'security'
+              )
             }
             className={`px-4 py-3 text-sm font-semibold border-b-2 whitespace-nowrap cursor-pointer ${
               tab === t.id
@@ -777,6 +788,9 @@ export function AdminVettingPage() {
               )}
             </div>
           )}
+
+          {/* CONTITISER AUTOMATED ADVERTISING TAB */}
+          {tab === 'contitiser' && <AdminContitiserTab />}
 
           {/* SECURITY, AUDIT LOG & ENCRYPTED BACKUPS */}
           {tab === 'security' && (

@@ -101,6 +101,8 @@ export function initDb() {
       priority_since TEXT DEFAULT '',
       suspended INTEGER DEFAULT 0,
       suspension_reason TEXT DEFAULT '',
+      referred_by_uuid TEXT DEFAULT '',
+      referral_rewarded INTEGER DEFAULT 0,
       credits INTEGER DEFAULT 50,
       hires_count INTEGER DEFAULT 0,
       rating REAL DEFAULT 5.0,
@@ -223,6 +225,26 @@ export function initDb() {
       details TEXT DEFAULT '',
       created_at TEXT DEFAULT (datetime('now'))
     );
+
+    CREATE TABLE IF NOT EXISTS contitiser_campaigns (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      goal TEXT NOT NULL,
+      service_slug TEXT NOT NULL,
+      service_name TEXT NOT NULL,
+      city TEXT NOT NULL,
+      headline TEXT NOT NULL,
+      ad_copy TEXT NOT NULL,
+      cta_text TEXT NOT NULL,
+      cta_url TEXT NOT NULL,
+      google_ads_json TEXT DEFAULT '{}',
+      social_copy TEXT DEFAULT '',
+      outreach_script TEXT DEFAULT '',
+      active INTEGER DEFAULT 1,
+      impressions INTEGER DEFAULT 0,
+      clicks INTEGER DEFAULT 0,
+      created_at TEXT DEFAULT (datetime('now'))
+    );
   `);
 
   // Seed real service categories & services catalog (zero fake users/leads/reviews)
@@ -248,6 +270,12 @@ export function initDb() {
   }
   if (!proCols.includes('suspension_reason')) {
     db.exec("ALTER TABLE pro_profiles ADD COLUMN suspension_reason TEXT DEFAULT ''");
+  }
+  if (!proCols.includes('referred_by_uuid')) {
+    db.exec("ALTER TABLE pro_profiles ADD COLUMN referred_by_uuid TEXT DEFAULT ''");
+  }
+  if (!proCols.includes('referral_rewarded')) {
+    db.exec('ALTER TABLE pro_profiles ADD COLUMN referral_rewarded INTEGER DEFAULT 0');
   }
 
   // Upgrade users table CHECK constraint on existing DBs to allow 'admin' role

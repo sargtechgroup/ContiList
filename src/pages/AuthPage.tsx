@@ -17,7 +17,8 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
   const [searchParams] = useSearchParams();
   const { login, register } = useAuth();
 
-  const initialRole = searchParams.get('role') === 'pro' ? 'pro' : 'customer';
+  const initialRole = searchParams.get('role') === 'pro' || searchParams.get('ref') ? 'pro' : 'customer';
+  const referralUuid = searchParams.get('ref') || '';
   const [role, setRole] = useState<'customer' | 'pro'>(initialRole);
   const [proStep, setProStep] = useState<1 | 2>(1);
 
@@ -185,6 +186,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
           insurance_policy: insurancePolicy,
           business_registration: businessReg,
           vettingDocData,
+          referred_by_uuid: referralUuid,
         });
         navigate(u.role === 'pro' ? '/pro' : '/dashboard');
       }
@@ -243,6 +245,13 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
             >
               I'm a Trade / Pro
             </button>
+          </div>
+        )}
+
+        {mode === 'signup' && referralUuid && role === 'pro' && (
+          <div className="mb-4 p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-medium">
+            <strong>Pro Referral Applied!</strong> Once your account is manually verified, both you
+            and the referring Pro automatically receive <strong>+20 Bonus Credits ($50 value)</strong>.
           </div>
         )}
 

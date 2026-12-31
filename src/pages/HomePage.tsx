@@ -16,6 +16,7 @@ import { useAuth } from '../context/AuthContext';
 import type { Category, Review, ServiceItem } from '../types';
 import { CategoryIcon } from '../components/CategoryIcon';
 import { LocationAutocomplete } from '../components/LocationAutocomplete';
+import { ContitiserBox } from '../components/ContitiserBox';
 
 const AREA_STORAGE_KEY = 'contilist_user_area';
 
@@ -254,6 +255,9 @@ export function HomePage() {
           </div>
         </div>
       </section>
+
+      {/* Contitiser Automatic Advertising Box */}
+      <ContitiserBox />
 
       {/* Browse Categories */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">

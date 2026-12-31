@@ -240,6 +240,7 @@ app.post('/api/auth/register', (req, res) => {
     insurance_policy = '',
     business_registration = '',
     vettingDocData = '',
+    referred_by_uuid = '',
   } = req.body || {};
   if (!name || !email || !password) {
     return res.status(400).json({ error: 'Name, email, and password are required.' });
@@ -294,8 +295,8 @@ app.post('/api/auth/register', (req, res) => {
         categories_json, services_json, starting_price, years_experience, crew_size,
         emergency_service, free_estimates, license_number, insurance_provider,
         insurance_policy, business_registration, vetting_doc_url, verification_status,
-        response_time, verified, top_pro, credits, highlights_json
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, 0, 0, 50, ?)
+        referred_by_uuid, response_time, verified, top_pro, credits, highlights_json
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, 0, 0, 50, ?)
     `).run(
       userId,
       bizName,
@@ -316,6 +317,7 @@ app.post('/api/auth/register', (req, res) => {
       String(insurance_policy || '').trim(),
       String(business_registration || '').trim(),
       savedDocUrl,
+      String(referred_by_uuid || '').trim().slice(0, 64),
       'Under 1 hour',
       JSON.stringify(highlights)
     );
@@ -1035,6 +1037,210 @@ app.post('/api/admin/backups/run', adminMiddleware, (req, res) => {
   res.status(201).json(created);
 });
 
+// --- CONTITISER: AUTOMATED ADVERTISING ENGINE ---
+app.get('/api/contitiser/live', (_req, res) => {
+  const campaigns = db
+    .prepare('SELECT id, name, goal, service_slug, service_name, city, headline, ad_copy, cta_text, cta_url, impressions, clicks FROM contitiser_campaigns WHERE active = 1 ORDER BY id DESC LIMIT 10')
+    .all();
+
+  const featuredDeals = db
+    .prepare(`
+      SELECT id, title, description, discount_badge, original_price, deal_price, location
+      FROM deals WHERE active = 1 AND featured = 1 ORDER BY id DESC LIMIT 5
+    `)
+    .all()
+    .map((d) => ({
+      id: `deal-${d.id}`,
+      goal: 'deal',
+      badge: `${d.discount_badge} LOCAL DEAL`,
+      headline: d.title,
+      ad_copy: `${d.description} — Now $${d.deal_price} (was $${d.original_price}) in ${d.location}.`,
+      cta_text: 'Claim Free Voucher',
+      cta_url: '/deals',
+    }));
+
+  const items = [
+    ...campaigns.map((c) => ({
+      id: c.id,
+      goal: c.goal,
+      badge:
+        c.goal === 'recruit_pros'
+          ? 'FOR LOCAL PROS'
+          : c.goal === 'promote_deals'
+          ? 'LOCAL DEALS'
+          : `FEATURED IN ${c.city.toUpperCase()}`,
+      headline: c.headline,
+      ad_copy: c.ad_copy,
+      cta_text: c.cta_text,
+      cta_url: c.cta_url,
+    })),
+    ...featuredDeals,
+  ];
+
+  // Always include a default high-converting ContiList promo if no campaigns yet
+  if (items.length === 0) {
+    items.push(
+      {
+        id: 'default-pro',
+        goal: 'recruit_pros',
+        badge: 'CONTITISER SPOTLIGHT',
+        headline: 'Trades & Auto Pros: Claim 50 Free Lead Credits ($125 Value)',
+        ad_copy: 'Capped at 5 pros max per job, zero monthly fees, and real project photos before you unlock.',
+        cta_text: 'Join as a Verified Pro',
+        cta_url: '/signup?role=pro',
+      },
+      {
+        id: 'default-customer',
+        goal: 'get_customers',
+        badge: 'FREE LOCAL QUOTES',
+        headline: 'Need a Plumber, Furnace Tech, or Auto Pro Today?',
+        ad_copy: 'Post your project in 60 seconds and compare up to 5 free quotes from vetted local pros.',
+        cta_text: 'Get Free Quotes',
+        cta_url: '/request',
+      }
+    );
+  }
+
+  res.json(items);
+});
+
+app.post('/api/contitiser/:id/click', (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isNaN(id)) {
+    db.prepare('UPDATE contitiser_campaigns SET clicks = clicks + 1 WHERE id = ?').run(id);
+  }
+  res.json({ ok: true });
+});
+
+app.get('/api/admin/contitiser', adminMiddleware, (_req, res) => {
+  const rows = db
+    .prepare('SELECT * FROM contitiser_campaigns ORDER BY id DESC')
+    .all()
+    .map((r) => ({
+      ...r,
+      active: Boolean(r.active),
+      google_ads: parseJsonSafe(r.google_ads_json, {}),
+    }));
+  res.json(rows);
+});
+
+app.post('/api/admin/contitiser/generate', adminMiddleware, (req, res) => {
+  const {
+    goal = 'get_customers',
+    service_slug = 'plumbing',
+    city = 'Toronto, ON',
+  } = req.body || {};
+
+  const svc = db.prepare('SELECT name, avg_price FROM services WHERE slug = ?').get(service_slug);
+  const serviceName = svc?.name || service_slug.replace(/-/g, ' ');
+  const avgPrice = svc?.avg_price || '$150 - $900';
+  const cleanCity = clampText(city, 80) || 'Your Area';
+  const citySlug = cleanCity
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+
+  const seoUrl = `/services/${service_slug}/${citySlug}`;
+
+  let headline = '';
+  let adCopy = '';
+  let ctaText = '';
+  let ctaUrl = seoUrl;
+
+  if (goal === 'recruit_pros') {
+    headline = `${serviceName} Pros in ${cleanCity}: Get 50 Free Credits ($125 Value)`;
+    adCopy = `Win high-intent ${serviceName.toLowerCase()} jobs in ${cleanCity}. Every lead is capped at 5 pros max with customer photos & specs upfront. Zero monthly fees.`;
+    ctaText = 'Claim 50 Free Credits';
+    ctaUrl = '/signup?role=pro';
+  } else if (goal === 'promote_deals') {
+    headline = `Save Big on ${serviceName} in ${cleanCity} — Exclusive Local Vouchers`;
+    adCopy = `Claim free instant discount vouchers from manually vetted ${serviceName.toLowerCase()} pros serving ${cleanCity}.`;
+    ctaText = 'Browse Local Deals';
+    ctaUrl = '/deals';
+  } else {
+    headline = `Need ${serviceName} in ${cleanCity}? Compare Up to 5 Free Quotes`;
+    adCopy = `Post your project details & photos in 60 seconds. Typical ${cleanCity} range: ${avgPrice}. Zero obligation to hire.`;
+    ctaText = 'Get Free Quotes';
+    ctaUrl = seoUrl;
+  }
+
+  const googleAds = {
+    headlines: [
+      `${serviceName} in ${cleanCity}`,
+      `Compare 5 Free Local Quotes`,
+      `Vetted ${cleanCity} Pros — Fast`,
+    ],
+    descriptions: [
+      `Need ${serviceName.toLowerCase()} in ${cleanCity}? Upload photos, compare up to 5 free quotes & hire with confidence.`,
+      `No spam calls. Typical cost ${avgPrice}. Free to post on ContiList.com.`,
+    ],
+    keywords: [
+      `${serviceName.toLowerCase()} ${cleanCity.toLowerCase()}`,
+      `best ${serviceName.toLowerCase()} near me`,
+      `${serviceName.toLowerCase()} quotes ${cleanCity.toLowerCase()}`,
+      `affordable ${serviceName.toLowerCase()} ${cleanCity.toLowerCase()}`,
+    ],
+    landingUrl: `https://contilist.com${ctaUrl}`,
+  };
+
+  const socialCopy =
+    goal === 'recruit_pros'
+      ? `🚀 Calling all ${serviceName} pros in ${cleanCity}!\n\nTired of fighting 20 contractors for one lead? On ContiList.com, every job is capped at 5 pros max, customers attach photos before you unlock, and there are ZERO monthly fees.\n\nClaim 50 FREE starter credits ($125 value) today 👉 https://contilist.com/signup?role=pro`
+      : `🏠 Looking for trusted ${serviceName} in ${cleanCity}?\n\nSkip calling 10 companies. Post your job + photos in 60 seconds on ContiList.com and get up to 5 free quotes from manually vetted local pros (typical range ${avgPrice}).\n\nGet free quotes here 👉 https://contilist.com${seoUrl}`;
+
+  const outreachScript = `Hey [Name], I run ContiList.com in ${cleanCity}. We're onboarding Founding ${serviceName} Pros and giving 50 free credits ($125 value) so you can unlock your first 6–10 local leads free. Every job is capped at 5 pros max with photos attached — no monthly fee. Want me to reserve a spot for [Company Name]? https://contilist.com/signup?role=pro`;
+
+  const name = `${serviceName} — ${cleanCity} (${goal.replace('_', ' ')})`;
+
+  const ins = db
+    .prepare(`
+      INSERT INTO contitiser_campaigns (
+        name, goal, service_slug, service_name, city, headline, ad_copy,
+        cta_text, cta_url, google_ads_json, social_copy, outreach_script, active
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+    `)
+    .run(
+      name,
+      goal,
+      service_slug,
+      serviceName,
+      cleanCity,
+      headline,
+      adCopy,
+      ctaText,
+      ctaUrl,
+      JSON.stringify(googleAds),
+      socialCopy,
+      outreachScript
+    );
+
+  const created = db
+    .prepare('SELECT * FROM contitiser_campaigns WHERE id = ?')
+    .get(Number(ins.lastInsertRowid));
+
+  logAdminAudit(req.user.id, 'contitiser_create', `campaign:${created.id}`, name);
+
+  res.status(201).json({
+    ...created,
+    active: Boolean(created.active),
+    google_ads: googleAds,
+  });
+});
+
+app.patch('/api/admin/contitiser/:id/toggle', adminMiddleware, (req, res) => {
+  const id = Number(req.params.id);
+  const row = db.prepare('SELECT active FROM contitiser_campaigns WHERE id = ?').get(id);
+  if (!row) return res.status(404).json({ error: 'Campaign not found.' });
+  const nextActive = row.active ? 0 : 1;
+  db.prepare('UPDATE contitiser_campaigns SET active = ? WHERE id = ?').run(nextActive, id);
+  res.json({ ok: true, active: Boolean(nextActive) });
+});
+
+app.delete('/api/admin/contitiser/:id', adminMiddleware, (req, res) => {
+  db.prepare('DELETE FROM contitiser_campaigns WHERE id = ?').run(Number(req.params.id));
+  res.json({ ok: true });
+});
+
 // --- ADMIN PRO VETTING QUEUE ---
 app.get('/api/admin/pros/vetting', adminMiddleware, (_req, res) => {
   const rows = db
@@ -1054,7 +1260,9 @@ app.patch('/api/admin/pros/:id/vetting', adminMiddleware, (req, res) => {
   if (!['verified', 'pending', 'rejected'].includes(status)) {
     return res.status(400).json({ error: 'Status must be verified, pending, or rejected.' });
   }
-  const existing = db.prepare('SELECT id, id_doc_url FROM pro_profiles WHERE id = ?').get(proId);
+  const existing = db
+    .prepare('SELECT id, id_doc_url, referred_by_uuid, referral_rewarded, business_name FROM pro_profiles WHERE id = ?')
+    .get(proId);
   if (!existing) return res.status(404).json({ error: 'Pro profile not found.' });
 
   // Permanently delete Government ID photo from private vault & DB once verified or rejected
@@ -1087,14 +1295,39 @@ app.patch('/api/admin/pros/:id/vetting', adminMiddleware, (req, res) => {
     proId
   );
 
+  // Auto-award +20 referral bonus credits to BOTH referrer & newly verified pro (once)
+  let referralAwarded = false;
+  if (status === 'verified' && existing.referred_by_uuid && !existing.referral_rewarded) {
+    const referrerPro = db
+      .prepare(`
+        SELECT p.id, p.business_name
+        FROM pro_profiles p
+        JOIN users u ON u.id = p.user_id
+        WHERE u.uuid = ? AND p.id != ?
+      `)
+      .get(existing.referred_by_uuid, proId);
+
+    if (referrerPro) {
+      db.prepare('UPDATE pro_profiles SET credits = credits + 20 WHERE id = ?').run(referrerPro.id);
+      db.prepare('UPDATE pro_profiles SET credits = credits + 20, referral_rewarded = 1 WHERE id = ?').run(proId);
+      db.prepare(
+        'INSERT INTO credit_transactions (pro_id, credits_delta, amount_usd, description) VALUES (?, 20, 50, ?)'
+      ).run(referrerPro.id, `Referral Bonus (+20 credits): ${existing.business_name} verified`);
+      db.prepare(
+        'INSERT INTO credit_transactions (pro_id, credits_delta, amount_usd, description) VALUES (?, 20, 50, ?)'
+      ).run(proId, `Welcome Referral Bonus (+20 credits): Referred by ${referrerPro.business_name}`);
+      referralAwarded = true;
+    }
+  }
+
   logAdminAudit(
     req.user.id,
     `vetting_${status}`,
     `pro:${proId}`,
-    `status=${status}${purgedId ? ', id_photo_purged=true' : ''}${notes ? `, notes=${notes}` : ''}`
+    `status=${status}${purgedId ? ', id_photo_purged=true' : ''}${referralAwarded ? ', referral_bonus=+20cr_both' : ''}${notes ? `, notes=${notes}` : ''}`
   );
 
-  res.json({ ok: true, status, idPhotoPurged: purgedId });
+  res.json({ ok: true, status, idPhotoPurged: purgedId, referralAwarded });
 });
 
 // --- FULL ADMIN SITE ENDPOINTS ---
