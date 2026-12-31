@@ -10,8 +10,11 @@ import {
   Briefcase,
   Cpu,
   ArrowRight,
+  Tag,
+  MapPin,
 } from 'lucide-react';
 import { api } from '../lib/api';
+import type { DealItem } from '../types';
 
 const SPOTLIGHT_ITEMS = [
   {
@@ -81,10 +84,14 @@ const SPOTLIGHT_ITEMS = [
 
 export function HomeFeatureSpotlight() {
   const [flags, setFlags] = useState<Record<string, boolean>>({});
+  const [deals, setDeals] = useState<DealItem[]>([]);
 
   useEffect(() => {
     api<{ flags: Record<string, boolean> }>('/api/features')
       .then((res) => setFlags(res.flags || {}))
+      .catch(() => {});
+    api<DealItem[]>('/api/deals')
+      .then((list) => setDeals(Array.isArray(list) ? list.slice(0, 4) : []))
       .catch(() => {});
   }, []);
 
@@ -121,7 +128,33 @@ export function HomeFeatureSpotlight() {
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {activeItems.slice(0, 8).map((item) => {
+        {/* Local Deals & Coupons Card (Always Visible) */}
+        <Link
+          to="/deals"
+          className="group bg-gradient-to-br from-amber-50 to-orange-50 rounded-2xl border border-amber-200 hover:border-amber-400 hover:shadow-md p-5 flex flex-col justify-between transition-all"
+        >
+          <div>
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <div className="w-9 h-9 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center">
+                <Tag className="w-4 h-4" />
+              </div>
+              <span className="px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-extrabold uppercase">
+                {deals.length > 0 ? `${deals.length} Live Now` : 'Save 20–50%'}
+              </span>
+            </div>
+            <h3 className="font-display font-bold text-sm text-slate-900 group-hover:text-blue-700 transition-colors">
+              Local Deals &amp; Coupons
+            </h3>
+            <p className="text-xs text-slate-700 mt-1 leading-relaxed">
+              Claim free instant discount vouchers for home trades, carpet cleaning &amp; auto services.
+            </p>
+          </div>
+          <div className="mt-3 text-xs font-extrabold text-amber-900 inline-flex items-center gap-1">
+            View Local Deals <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+          </div>
+        </Link>
+
+        {activeItems.slice(0, 7).map((item) => {
           const Icon = item.icon;
           return (
             <Link
@@ -177,6 +210,67 @@ export function HomeFeatureSpotlight() {
           </Link>
         )}
       </div>
+
+      {/* Live Local Deals Preview Strip (Company names stay hidden until voucher claimed) */}
+      {deals.length > 0 && (
+        <div className="mt-8 bg-white rounded-3xl border border-slate-200 p-6">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <div className="flex items-center gap-2">
+              <span className="px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-extrabold uppercase">
+                Live Coupons
+              </span>
+              <h3 className="font-display font-extrabold text-base text-slate-900">
+                Featured Local Deals Near You
+              </h3>
+            </div>
+            <Link
+              to="/deals"
+              className="text-xs font-bold text-blue-600 hover:text-blue-700 inline-flex items-center gap-1"
+            >
+              See All Deals <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {deals.map((d) => (
+              <Link
+                key={d.id}
+                to="/deals"
+                className="group rounded-2xl border border-slate-200 overflow-hidden hover:border-blue-300 hover:shadow-md transition-all flex flex-col bg-slate-50/40"
+              >
+                <div className="relative h-28 bg-slate-100 overflow-hidden">
+                  <img
+                    src={d.image_url}
+                    alt={d.title}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                    loading="lazy"
+                  />
+                  <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-extrabold uppercase shadow-sm">
+                    {d.discount_badge}
+                  </span>
+                </div>
+                <div className="p-3.5 flex-1 flex flex-col justify-between">
+                  <div>
+                    <div className="font-bold text-xs text-slate-900 line-clamp-1">{d.title}</div>
+                    <div className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5">
+                      <MapPin className="w-3 h-3 shrink-0" /> {d.location}
+                    </div>
+                  </div>
+                  <div className="mt-2.5 flex items-center justify-between">
+                    <div className="text-xs font-extrabold text-emerald-700">
+                      ${d.deal_price}{' '}
+                      <span className="text-[11px] text-slate-400 line-through font-normal">
+                        ${d.original_price}
+                      </span>
+                    </div>
+                    <span className="text-[11px] font-bold text-blue-600">Claim →</span>
+                  </div>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
     </section>
   );
 }
