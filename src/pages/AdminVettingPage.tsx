@@ -32,11 +32,18 @@ export function AdminVettingPage() {
   const handleDecision = async (proId: number, status: 'verified' | 'rejected' | 'pending') => {
     setBanner('');
     try {
-      await api(`/api/admin/pros/${proId}/vetting`, {
-        method: 'PATCH',
-        body: JSON.stringify({ status, notes: notesById[proId] || '' }),
-      });
-      setBanner(`Updated pro #${proId} status to "${status}".`);
+      const res = await api<{ ok: boolean; status: string; idPhotoPurged?: boolean }>(
+        `/api/admin/pros/${proId}/vetting`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ status, notes: notesById[proId] || '' }),
+        }
+      );
+      setBanner(
+        `Updated pro #${proId} to "${status}".${
+          res.idPhotoPurged ? ' Government ID photo has been permanently deleted from server.' : ''
+        }`
+      );
       loadPros();
     } catch {
       setBanner('Failed to update vetting status.');
@@ -146,6 +153,20 @@ export function AdminVettingPage() {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-3 pt-1 text-xs">
+                    {pro.id_doc_url ? (
+                      <a
+                        href={pro.id_doc_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 font-semibold text-amber-800 hover:bg-amber-100"
+                      >
+                        <FileCheck2 className="w-3.5 h-3.5" /> Inspect Gov ID (Auto-deletes on review)
+                      </a>
+                    ) : pro.id_verified_at ? (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-semibold">
+                        <CheckCircle2 className="w-3.5 h-3.5" /> Gov ID Verified & Permanently Deleted
+                      </span>
+                    ) : null}
                     {pro.vetting_doc_url && (
                       <a
                         href={pro.vetting_doc_url}
@@ -153,7 +174,17 @@ export function AdminVettingPage() {
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-1 font-semibold text-blue-600 hover:underline"
                       >
-                        <FileCheck2 className="w-3.5 h-3.5" /> Inspect Uploaded Document
+                        <FileCheck2 className="w-3.5 h-3.5" /> Trade License Doc
+                      </a>
+                    )}
+                    {pro.insurance_doc_url && (
+                      <a
+                        href={pro.insurance_doc_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 font-semibold text-blue-600 hover:underline"
+                      >
+                        <FileCheck2 className="w-3.5 h-3.5" /> Insurance COI Doc
                       </a>
                     )}
                     {pro.website && (

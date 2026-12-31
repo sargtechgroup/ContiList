@@ -492,6 +492,18 @@ export function CustomerDashboardPage() {
         </div>
       )}
 
+      <div className="mt-8 p-4 rounded-2xl bg-slate-100 border border-slate-200 text-xs text-slate-500 leading-relaxed">
+        <strong>Independent Contractor Notice:</strong> Professionals on ContiList.com are
+        independent businesses, not employees or agents of ContiList. ContiList.com is a neutral
+        lead-matching platform and holds no responsibility for workmanship, pricing, licensing,
+        insurance, or disputes. Always confirm credentials and get a written agreement before work
+        begins. See our{' '}
+        <Link to="/terms" className="text-blue-600 font-semibold hover:underline">
+          Terms & Conditions
+        </Link>
+        .
+      </div>
+
       {/* DECLINE / DISAGREE WITH PRICE MODAL */}
       {decliningQuote && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">

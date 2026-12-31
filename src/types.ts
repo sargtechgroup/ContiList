@@ -32,6 +32,9 @@ export interface ProProfile {
   insurance_policy?: string;
   business_registration?: string;
   vetting_doc_url?: string;
+  id_doc_url?: string;
+  insurance_doc_url?: string;
+  id_verified_at?: string;
   verification_status?: 'pending' | 'verified' | 'rejected';
   vetting_notes?: string;
   response_time: string;

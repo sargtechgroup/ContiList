@@ -187,17 +187,32 @@ export function LegalPage({ doc }: { doc: LegalDocType }) {
                 </p>
               </section>
 
-              <section className="space-y-2">
+              <section className="space-y-2 p-4 rounded-2xl bg-amber-50/70 border border-amber-200">
                 <h2 className="font-display text-lg font-bold text-slate-900">
-                  7. Disclaimers & Limitation of Liability
+                  7. Complete Disclaimer of Responsibility, Release & Indemnification
                 </h2>
                 <p>
-                  ContiList provides the platform "as is" and "as available" without warranties of
-                  any kind. To the maximum extent permitted by applicable Canadian and US law,
-                  ContiList is not liable for property damage, personal injury, unsatisfactory
-                  workmanship, non-payment, or indirect/consequential damages arising from services
-                  arranged through the platform. ContiList's maximum aggregate liability shall not
-                  exceed the total fees you paid to ContiList in the preceding 12 months.
+                  <strong>ContiList.com holds NO responsibility or liability whatsoever</strong> for
+                  any service, quote, contract, workmanship, delay, property damage, personal
+                  injury, safety incident, licensing lapse, insurance lapse, payment dispute, or
+                  conduct of any Customer or Pro.
+                </p>
+                <p>
+                  Any "Verified Pro" badge or manual document check indicates only that documents
+                  were submitted for visual inspection at a single point in time. ContiList does{' '}
+                  <strong>not</strong> endorse, guarantee, supervise, bond, insure, or warrant any
+                  Pro, nor does it continuously monitor license or insurance status. Customers are
+                  100% responsible for independently verifying trade licenses, active liability
+                  insurance, references, and written contracts before hiring.
+                </p>
+                <p>
+                  To the maximum extent permitted by applicable Canadian and US law, you hereby
+                  irrevocably <strong>release, waive, and agree to indemnify and hold harmless</strong>{' '}
+                  ContiList.com, its owners, officers, employees, and operators from any and all
+                  claims, lawsuits, damages, losses, or expenses arising out of or connected to any
+                  project or interaction arranged through ContiList.com. In all events, ContiList's
+                  maximum aggregate liability shall not exceed the fees you directly paid to
+                  ContiList in the preceding 12 months (or $50 USD if none).
                 </p>
               </section>
 
@@ -292,13 +307,15 @@ export function LegalPage({ doc }: { doc: LegalDocType }) {
 
               <section className="space-y-2">
                 <h2 className="font-display text-lg font-bold text-slate-900">
-                  4. Data Security & Retention
+                  4. Data Security, Retention & Zero-Retention Government ID Policy
                 </h2>
                 <p>
                   We use industry-standard password hashing, token-based authentication, and access
-                  controls to safeguard your account. We retain account and transaction records only
-                  as long as necessary to operate ContiList and comply with accounting and legal
-                  requirements.
+                  controls to safeguard your account. <strong>Government ID photos</strong>{' '}
+                  submitted by Pros for manual verification are{' '}
+                  <strong>permanently deleted immediately</strong> from our servers and database
+                  upon completion of manual review (whether approved or rejected). We never store
+                  Government ID photos after verification.
                 </p>
               </section>
 

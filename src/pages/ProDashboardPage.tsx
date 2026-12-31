@@ -40,12 +40,13 @@ import type {
 import { LocationAutocomplete } from '../components/LocationAutocomplete';
 import { ProFinancialsTab } from '../components/ProFinancialsTab';
 import { ProProfileEditorTab } from '../components/ProProfileEditorTab';
+import { ProVerificationTab } from '../components/ProVerificationTab';
 
 const CREDIT_PRICE_USD = 2.5;
 
 export function ProDashboardPage() {
   const { user, demoLogin, refreshUser } = useAuth();
-  const [tab, setTab] = useState<'leads' | 'quotes' | 'financials' | 'photos' | 'billing' | 'profile'>('leads');
+  const [tab, setTab] = useState<'leads' | 'quotes' | 'financials' | 'photos' | 'verification' | 'billing' | 'profile'>('leads');
   const [leads, setLeads] = useState<ServiceRequest[]>([]);
   const [myQuotes, setMyQuotes] = useState<Quote[]>([]);
   const [financials, setFinancials] = useState<ProFinancialsResponse | null>(null);
@@ -353,6 +354,13 @@ export function ProDashboardPage() {
           >
             <CreditCard className="w-4 h-4" /> Buy Credits
           </button>
+          <button
+            type="button"
+            onClick={() => setTab('profile')}
+            className="px-4 py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-white cursor-pointer"
+          >
+            Edit Profile
+          </button>
           {pro && (
             <Link
               to={`/pros/${pro.id}`}
@@ -383,6 +391,7 @@ export function ProDashboardPage() {
           { id: 'quotes', label: `My Sent Quotes (${myQuotes.length})` },
           { id: 'financials', label: 'Financials & ROI' },
           { id: 'photos', label: `Photo Book (${photos.length})` },
+          { id: 'verification', label: 'Verification & Docs' },
           { id: 'billing', label: 'Credits & Pricing ($2.50/cr)' },
           { id: 'profile', label: 'Edit Business Profile' },
         ].map((t) => (
@@ -390,7 +399,16 @@ export function ProDashboardPage() {
             key={t.id}
             type="button"
             onClick={() =>
-              setTab(t.id as 'leads' | 'quotes' | 'financials' | 'photos' | 'billing' | 'profile')
+              setTab(
+                t.id as
+                  | 'leads'
+                  | 'quotes'
+                  | 'financials'
+                  | 'photos'
+                  | 'verification'
+                  | 'billing'
+                  | 'profile'
+              )
             }
             className={`px-4 py-3 text-sm font-semibold border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
               tab === t.id
@@ -875,6 +893,17 @@ export function ProDashboardPage() {
             )}
           </div>
         </div>
+      )}
+
+      {/* VERIFICATION & DOCS TAB */}
+      {tab === 'verification' && pro && (
+        <ProVerificationTab
+          pro={pro}
+          onSubmitted={async () => {
+            await refreshUser();
+            loadData();
+          }}
+        />
       )}
 
       {/* BILLING & CREDITS TAB */}

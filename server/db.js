@@ -68,6 +68,9 @@ export function initDb() {
       insurance_policy TEXT DEFAULT '',
       business_registration TEXT DEFAULT '',
       vetting_doc_url TEXT DEFAULT '',
+      id_doc_url TEXT DEFAULT '',
+      insurance_doc_url TEXT DEFAULT '',
+      id_verified_at TEXT DEFAULT '',
       verification_status TEXT DEFAULT 'verified',
       vetting_notes TEXT DEFAULT '',
       response_time TEXT DEFAULT 'Under 1 hour',
@@ -221,6 +224,15 @@ export function initDb() {
   }
   if (!proCols.includes('vetting_doc_url')) {
     db.exec("ALTER TABLE pro_profiles ADD COLUMN vetting_doc_url TEXT DEFAULT ''");
+  }
+  if (!proCols.includes('id_doc_url')) {
+    db.exec("ALTER TABLE pro_profiles ADD COLUMN id_doc_url TEXT DEFAULT ''");
+  }
+  if (!proCols.includes('insurance_doc_url')) {
+    db.exec("ALTER TABLE pro_profiles ADD COLUMN insurance_doc_url TEXT DEFAULT ''");
+  }
+  if (!proCols.includes('id_verified_at')) {
+    db.exec("ALTER TABLE pro_profiles ADD COLUMN id_verified_at TEXT DEFAULT ''");
   }
   if (!proCols.includes('verification_status')) {
     db.exec("ALTER TABLE pro_profiles ADD COLUMN verification_status TEXT DEFAULT 'verified'");

@@ -709,6 +709,63 @@ app.put('/api/pros/me', authMiddleware, (req, res) => {
   res.json({ user: getFullUser(req.user.id) });
 });
 
+// --- PRO MANUAL VERIFICATION DOCUMENT SUBMISSION ---
+app.post('/api/pros/me/verification', authMiddleware, (req, res) => {
+  if (req.user.role !== 'pro') return res.status(403).json({ error: 'Pro account required.' });
+  const current = db.prepare('SELECT * FROM pro_profiles WHERE user_id = ?').get(req.user.id);
+  if (!current) return res.status(404).json({ error: 'Pro profile not found.' });
+
+  const {
+    license_number,
+    insurance_provider,
+    insurance_policy,
+    business_registration,
+    idDocData,
+    licenseDocData,
+    insuranceDocData,
+    liabilityAccepted,
+  } = req.body || {};
+
+  if (!liabilityAccepted) {
+    return res.status(400).json({
+      error: 'You must confirm sole responsibility for your work, licenses, and insurance.',
+    });
+  }
+
+  let idDocUrl = current.id_doc_url || '';
+  let licenseDocUrl = current.vetting_doc_url || '';
+  let insuranceDocUrl = current.insurance_doc_url || '';
+
+  if (idDocData && typeof idDocData === 'string' && idDocData.startsWith('data:image/')) {
+    idDocUrl = saveBase64Image(idDocData, `id-${current.id}`) || idDocUrl;
+  }
+  if (licenseDocData && typeof licenseDocData === 'string' && licenseDocData.startsWith('data:image/')) {
+    licenseDocUrl = saveBase64Image(licenseDocData, `lic-${current.id}`) || licenseDocUrl;
+  }
+  if (insuranceDocData && typeof insuranceDocData === 'string' && insuranceDocData.startsWith('data:image/')) {
+    insuranceDocUrl = saveBase64Image(insuranceDocData, `ins-${current.id}`) || insuranceDocUrl;
+  }
+
+  db.prepare(`
+    UPDATE pro_profiles
+    SET license_number = ?, insurance_provider = ?, insurance_policy = ?,
+        business_registration = ?, id_doc_url = ?, vetting_doc_url = ?,
+        insurance_doc_url = ?, verification_status = 'pending', vetting_notes = ''
+    WHERE id = ?
+  `).run(
+    license_number !== undefined ? String(license_number).trim() : (current.license_number || ''),
+    insurance_provider !== undefined ? String(insurance_provider).trim() : (current.insurance_provider || ''),
+    insurance_policy !== undefined ? String(insurance_policy).trim() : (current.insurance_policy || ''),
+    business_registration !== undefined ? String(business_registration).trim() : (current.business_registration || ''),
+    idDocUrl,
+    licenseDocUrl,
+    insuranceDocUrl,
+    current.id
+  );
+
+  res.json({ ok: true, user: getFullUser(req.user.id) });
+});
+
 // --- ADMIN PRO VETTING QUEUE ---
 app.get('/api/admin/pros/vetting', (_req, res) => {
   const rows = db
@@ -728,16 +785,39 @@ app.patch('/api/admin/pros/:id/vetting', (req, res) => {
   if (!['verified', 'pending', 'rejected'].includes(status)) {
     return res.status(400).json({ error: 'Status must be verified, pending, or rejected.' });
   }
-  const exists = db.prepare('SELECT id FROM pro_profiles WHERE id = ?').get(proId);
-  if (!exists) return res.status(404).json({ error: 'Pro profile not found.' });
+  const existing = db.prepare('SELECT id, id_doc_url FROM pro_profiles WHERE id = ?').get(proId);
+  if (!existing) return res.status(404).json({ error: 'Pro profile not found.' });
 
-  db.prepare('UPDATE pro_profiles SET verification_status = ?, verified = ?, vetting_notes = ? WHERE id = ?').run(
+  // Permanently delete Government ID photo from disk & DB once verified or rejected
+  let purgedId = false;
+  if ((status === 'verified' || status === 'rejected') && existing.id_doc_url) {
+    if (existing.id_doc_url.startsWith('/uploads/')) {
+      const idFilePath = path.join(uploadsDir, path.basename(existing.id_doc_url));
+      if (fs.existsSync(idFilePath)) {
+        fs.unlinkSync(idFilePath);
+      }
+    }
+    purgedId = true;
+  }
+
+  db.prepare(`
+    UPDATE pro_profiles
+    SET verification_status = ?,
+        verified = ?,
+        vetting_notes = ?,
+        id_doc_url = CASE WHEN ? = 1 THEN '' ELSE id_doc_url END,
+        id_verified_at = CASE WHEN ? = 'verified' THEN datetime('now') ELSE id_verified_at END
+    WHERE id = ?
+  `).run(
     status,
     status === 'verified' ? 1 : 0,
     String(notes).trim(),
+    purgedId ? 1 : 0,
+    status,
     proId
   );
-  res.json({ ok: true, status });
+
+  res.json({ ok: true, status, idPhotoPurged: purgedId });
 });
 
 app.get('/api/pricing/credits', (_req, res) => {
