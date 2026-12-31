@@ -946,6 +946,7 @@ app.post('/api/deals', authMiddleware, (req, res) => {
     location,
     expires_at = '',
     image_url = '',
+    imageData = '',
     featured = false,
   } = req.body || {};
 
@@ -982,6 +983,14 @@ app.post('/api/deals', authMiddleware, (req, res) => {
     );
   }
 
+  let finalImageUrl =
+    String(image_url).trim() ||
+    'https://images.unsplash.com/photo-1581578731548-c64695cc6952?auto=format&fit=crop&w=800&q=80';
+  if (imageData && typeof imageData === 'string' && imageData.startsWith('data:image/')) {
+    const saved = saveBase64Image(imageData, `deal-${pro.id}`);
+    if (saved) finalImageUrl = saved;
+  }
+
   const ins = db
     .prepare(`
       INSERT INTO deals (
@@ -999,8 +1008,7 @@ app.post('/api/deals', authMiddleware, (req, res) => {
       sale,
       String(location || pro.location).trim(),
       String(expires_at).trim(),
-      String(image_url).trim() ||
-        'https://images.unsplash.com/photo-1581578731548-c64695cc6952?auto=format&fit=crop&w=800&q=80',
+      finalImageUrl,
       featured ? 1 : 0
     );
 
