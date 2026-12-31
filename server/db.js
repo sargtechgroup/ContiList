@@ -976,6 +976,15 @@ function seedDefaultRoadmap() {
     ['Phase 5 — $20M Scale', 'P2', 'National Enterprise & Franchise SLAs', 'Multi-region maintenance contracts for national REITs, hotel chains, restaurants & delivery fleets.', 166000, 'done'],
     ['Phase 5 — $20M Scale', 'P2', 'ContiList Home & Auto Warranty Plans ($59/mo)', 'Full furnace/AC/plumbing/auto protection plans fulfilled at wholesale rates by vetted ContiList pros.', 120000, 'done'],
     ['Phase 5 — $20M Scale', 'P2', 'Pro Working Capital & Van/Tool Financing', '1-click $5K–$100K working capital via Stripe Capital / lending partners (4% origination rev-share).', 83000, 'done'],
+    // Phase 6 — $100M+ Scale (Category-King / IPO Roadmap)
+    ['Phase 6 — $100M+ Scale', 'P1', 'ContiList Supply Marketplace (Wholesale Materials & Auto Parts)', 'In-app ordering of HVAC units, plumbing supplies, lumber, brakes & oil with same-day delivery (6%–8% take rate).', 1333000, 'planned'],
+    ['Phase 6 — $100M+ Scale', 'P1', 'International Expansion (UK, Australia & EU)', 'Roll out localized ContiList marketplace, Pro OS & City Partner network across UK, Australia & Europe.', 1666000, 'planned'],
+    ['Phase 6 — $100M+ Scale', 'P1', 'AI Photo/Video-to-Quote Autonomous Estimating ($299/mo)', 'AI measures rooms, roofs & auto damage from customer photos/video to draft line-item quotes in 10 seconds.', 1196000, 'planned'],
+    ['Phase 6 — $100M+ Scale', 'P1', 'ContiList Embedded Insurance MGA (CGL + Per-Job Coverage)', 'Instant annual contractor liability policies & 1-click per-job bonding/insurance earning 15%–20% MGA commission.', 1000000, 'planned'],
+    ['Phase 6 — $100M+ Scale', 'P2', 'ContiList Pro Business Credit & Fuel Card (Interchange)', 'Branded Visa/Mastercard corporate cards for crew fuel & parts with auto-bookkeeping (1.75%–2.2% interchange).', 833000, 'planned'],
+    ['Phase 6 — $100M+ Scale', 'P2', 'Contractor Payroll, Crew Benefits & 1099/T4A Automation', 'Built-in trade payroll, instant crew pay & automated CRA T4A / IRS 1099 filing ($49/mo + $8/tech).', 800000, 'planned'],
+    ['Phase 6 — $100M+ Scale', 'P2', 'Government & Utility Rebate Fulfillment Network', 'Official install partner for heat-pump, EV-charger, solar & weatherization government rebate programs (5% fee).', 667000, 'planned'],
+    ['Phase 6 — $100M+ Scale', 'P3', 'Verified Home & Vehicle Service History Reports ("HomeFax")', 'Verified repair & maintenance history ledger sold to homebuyers, realtors, insurers & lenders ($29–$49/report).', 500000, 'planned'],
   ];
 
   const exists = db.prepare('SELECT id FROM dev_roadmap_items WHERE title = ?');
