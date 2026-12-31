@@ -281,10 +281,22 @@ export function initDb() {
       status TEXT DEFAULT 'new',
       created_at TEXT DEFAULT (datetime('now'))
     );
+
+    CREATE TABLE IF NOT EXISTS dev_roadmap_items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      phase TEXT NOT NULL DEFAULT 'Phase 1',
+      priority TEXT NOT NULL DEFAULT 'P1',
+      title TEXT NOT NULL,
+      description TEXT DEFAULT '',
+      monthly_income_est REAL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'planned' CHECK(status IN ('planned', 'in_progress', 'done')),
+      created_at TEXT DEFAULT (datetime('now'))
+    );
   `);
 
-  // Seed real service categories & services catalog (zero fake users/leads/reviews)
+  // Ensure all real trade services & auto services exist
   seedCatalog();
+  seedDefaultRoadmap();
 
   // Backfill UUIDs for any existing users if missing
   const missingUuids = db.prepare("SELECT id FROM users WHERE uuid IS NULL OR uuid = ''").all();
@@ -642,5 +654,34 @@ function seedCatalog() {
     if (catIds[catSlug]) {
       insertSvc.run(catIds[catSlug], slug, name, popular, avgPrice, creditCost, JSON.stringify(qs));
     }
+  }
+}
+
+function seedDefaultRoadmap() {
+  const count = db.prepare('SELECT COUNT(*) as c FROM dev_roadmap_items').get().c;
+  if (count > 0) return;
+
+  const items = [
+    ['Phase 1 — Launch', 'P0', 'Stripe Checkout + Signed Webhooks', 'Real credit card billing for $50–$500 Credit Packs, $79/$199/$399 Memberships, $99 Annual Badge & Auto-Refill.', 49500, 'planned'],
+    ['Phase 1 — Launch', 'P0', 'Transactional Email & SMS (Resend + Twilio)', 'Real email verification, password reset emails, voucher receipts & instant SMS lead alerts to pros.', 15000, 'planned'],
+    ['Phase 1 — Launch', 'P0', 'Production Cloud Deploy (Dockerfile + render.yaml)', 'Deploy https://contilist.com with HTTPS, persistent SQLite/uploads disk & connect Android/iOS apps.', 0, 'planned'],
+    ['Phase 1 — Launch', 'P1', 'Cloudflare WAF + Turnstile Bot Protection', 'Free DDoS protection, Web Application Firewall & invisible bot protection on signup and quote forms.', 0, 'planned'],
+    ['Phase 2 — Growth', 'P1', 'In-Platform Job Deposits / Escrow (2% Fee)', 'Stripe Connect optional deposit escrow on big jobs ($1K–$20K) earning 2% transaction fee.', 6000, 'planned'],
+    ['Phase 2 — Growth', 'P1', 'Mobile Push Notifications (Android FCM + iOS APNs)', 'Instant 1-tap lead unlock push notifications inside the native Android & iOS ContiList apps.', 8000, 'planned'],
+    ['Phase 2 — Growth', 'P2', 'Contitiser Sponsored City Takeovers ($200/mo)', 'Sell 1 exclusive Featured Sponsor slot per trade per city inside the Contitiser spotlight box.', 9500, 'planned'],
+    ['Phase 2 — Growth', 'P2', 'Dynamic SEO XML Sitemap (49 Services × 100 Cities)', 'Auto-generated sitemap.xml so Google indexes all Canada & USA city+service landing pages.', 10000, 'planned'],
+    ['Phase 2 — Growth', 'P2', 'Automated Customer Review Reminders', 'Auto-email/SMS customers 3 days after hiring to collect verified reviews and boost conversions.', 2500, 'planned'],
+    ['Phase 3 — Scale', 'P2', 'Property Manager Multi-Unit Portal', 'Dedicated dashboard for landlords & condo managers (20–500 units) dispatching repeat trade leads.', 12000, 'planned'],
+    ['Phase 3 — Scale', 'P2', 'Auto Fleet & Dealership Bulk Requests', 'Batch detailing, oil, brake & glass requests for dealerships and commercial vehicle fleets.', 6000, 'planned'],
+    ['Phase 3 — Scale', 'P2', 'City Partner / Franchise Dashboard (25% Rev-Share)', 'Track pros onboarded by regional city partners and automate 25% commission statements.', 15000, 'planned'],
+    ['Phase 3 — Scale', 'P3', 'App Store & Google Play Production Release', 'Publish signed .aab (Google Play) and .ipa (Apple App Store) pointing to https://contilist.com.', 5000, 'planned'],
+    ['Phase 3 — Scale', 'P3', 'PostgreSQL + S3/R2 Cloud Storage Migration', 'Scale database & media storage beyond 50,000+ monthly active users.', 0, 'planned'],
+  ];
+
+  const ins = db.prepare(
+    'INSERT INTO dev_roadmap_items (phase, priority, title, description, monthly_income_est, status) VALUES (?, ?, ?, ?, ?, ?)'
+  );
+  for (const row of items) {
+    ins.run(...row);
   }
 }

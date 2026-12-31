@@ -2076,6 +2076,51 @@ app.get('/api/admin/partners', adminMiddleware, (_req, res) => {
   res.json(rows);
 });
 
+// --- ADMIN DEVELOPMENT ROADMAP LIST ---
+app.get('/api/admin/roadmap', adminMiddleware, (_req, res) => {
+  const rows = db
+    .prepare("SELECT * FROM dev_roadmap_items ORDER BY CASE status WHEN 'in_progress' THEN 0 WHEN 'planned' THEN 1 ELSE 2 END, phase ASC, priority ASC, id ASC")
+    .all();
+  res.json(rows);
+});
+
+app.post('/api/admin/roadmap', adminMiddleware, (req, res) => {
+  const { phase = 'Phase 1 — Launch', priority = 'P1', title, description = '', monthly_income_est = 0 } = req.body || {};
+  const cleanTitle = clampText(title, 140);
+  if (!cleanTitle) return res.status(400).json({ error: 'Item title is required.' });
+  const ins = db
+    .prepare(
+      "INSERT INTO dev_roadmap_items (phase, priority, title, description, monthly_income_est, status) VALUES (?, ?, ?, ?, ?, 'planned')"
+    )
+    .run(clampText(phase, 40), clampText(priority, 10), cleanTitle, clampText(description, 400), Math.max(0, Number(monthly_income_est) || 0));
+  const created = db.prepare('SELECT * FROM dev_roadmap_items WHERE id = ?').get(Number(ins.lastInsertRowid));
+  res.status(201).json(created);
+});
+
+app.patch('/api/admin/roadmap/:id', adminMiddleware, (req, res) => {
+  const id = Number(req.params.id);
+  const { status, monthly_income_est, title, description } = req.body || {};
+  const existing = db.prepare('SELECT * FROM dev_roadmap_items WHERE id = ?').get(id);
+  if (!existing) return res.status(404).json({ error: 'Roadmap item not found.' });
+
+  const nextStatus = ['planned', 'in_progress', 'done'].includes(status) ? status : existing.status;
+  db.prepare(
+    'UPDATE dev_roadmap_items SET status = ?, monthly_income_est = ?, title = ?, description = ? WHERE id = ?'
+  ).run(
+    nextStatus,
+    monthly_income_est !== undefined ? Math.max(0, Number(monthly_income_est) || 0) : existing.monthly_income_est,
+    title !== undefined ? clampText(title, 140) : existing.title,
+    description !== undefined ? clampText(description, 400) : existing.description,
+    id
+  );
+  res.json({ ok: true });
+});
+
+app.delete('/api/admin/roadmap/:id', adminMiddleware, (req, res) => {
+  db.prepare('DELETE FROM dev_roadmap_items WHERE id = ?').run(Number(req.params.id));
+  res.json({ ok: true });
+});
+
 // --- REVIEWS ---
 app.get('/api/reviews/recent', (_req, res) => {
   const rows = db
