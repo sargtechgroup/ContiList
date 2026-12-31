@@ -8,6 +8,7 @@ export interface User {
   location: string;
   avatar_color: string;
   email_verified?: boolean;
+  isMainAdmin?: boolean;
   created_at: string;
   proProfile?: ProProfile | null;
 }

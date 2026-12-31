@@ -30,6 +30,7 @@ import { AdminRoadmapTab } from '../components/AdminRoadmapTab';
 import { AdminOutboundCrmTab } from '../components/AdminOutboundCrmTab';
 import { AdminFeatureFlagsTab } from '../components/AdminFeatureFlagsTab';
 import { AdminRemediationTab } from '../components/AdminRemediationTab';
+import { AdminOwnerFinancialsTab } from '../components/AdminOwnerFinancialsTab';
 import type { DealItem, ProProfile } from '../types';
 
 interface AdminOverview {
@@ -99,7 +100,7 @@ export function AdminVettingPage() {
   const [authError, setAuthError] = useState('');
   const [signingIn, setSigningIn] = useState(false);
 
-  const [tab, setTab] = useState<'overview' | 'vetting' | 'users' | 'requests' | 'deals' | 'remediation' | 'catalog' | 'contitiser' | 'crm' | 'features' | 'roadmap' | 'security'>('overview');
+  const [tab, setTab] = useState<'overview' | 'owner_financials' | 'vetting' | 'users' | 'requests' | 'deals' | 'remediation' | 'catalog' | 'contitiser' | 'crm' | 'features' | 'roadmap' | 'security'>('overview');
   const [overview, setOverview] = useState<AdminOverview | null>(null);
   const [pros, setPros] = useState<ProProfile[]>([]);
   const [users, setUsers] = useState<AdminUserRow[]>([]);
@@ -357,6 +358,7 @@ export function AdminVettingPage() {
       <div className="flex items-center gap-2 border-b border-slate-200 mb-6 overflow-x-auto">
         {[
           { id: 'overview', label: 'Overview' },
+          ...(user?.isMainAdmin ? [{ id: 'owner_financials', label: 'Owner Financials ($)' }] : []),
           { id: 'vetting', label: `Pro Vetting (${overview?.pendingVetting ?? 0} Pending)` },
           { id: 'users', label: `Users & Credits (${users.length})` },
           { id: 'requests', label: `Leads Moderation (${requests.length})` },
@@ -376,6 +378,7 @@ export function AdminVettingPage() {
               setTab(
                 t.id as
                   | 'overview'
+                  | 'owner_financials'
                   | 'vetting'
                   | 'users'
                   | 'requests'
@@ -424,6 +427,9 @@ export function AdminVettingPage() {
               ))}
             </div>
           )}
+
+          {/* MAIN OWNER ADMIN ONLY: EXECUTIVE FINANCIALS & PROJECTIONS */}
+          {tab === 'owner_financials' && user?.isMainAdmin && <AdminOwnerFinancialsTab />}
 
           {/* PRO VETTING QUEUE */}
           {tab === 'vetting' && (

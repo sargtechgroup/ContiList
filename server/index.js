@@ -239,6 +239,20 @@ function hydratePro(row) {
   };
 }
 
+const MAIN_ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'asargeant8484@gmail.com').trim().toLowerCase();
+
+function mainAdminMiddleware(req, res, next) {
+  return adminMiddleware(req, res, () => {
+    const email = String(req.user?.email || '').trim().toLowerCase();
+    if (email !== MAIN_ADMIN_EMAIL) {
+      return res.status(403).json({
+        error: 'Access denied. Executive Financials are restricted exclusively to the Main Owner Admin.',
+      });
+    }
+    next();
+  });
+}
+
 function getFullUser(userId) {
   const user = db
     .prepare('SELECT id, uuid, name, email, role, phone, location, avatar_color, email_verified, created_at FROM users WHERE id = ?')
@@ -249,7 +263,9 @@ function getFullUser(userId) {
     const raw = db.prepare('SELECT * FROM pro_profiles WHERE user_id = ?').get(user.id);
     proProfile = hydratePro(raw);
   }
-  return { ...user, email_verified: Boolean(user.email_verified), proProfile };
+  const isMainAdmin =
+    user.role === 'admin' && String(user.email || '').trim().toLowerCase() === MAIN_ADMIN_EMAIL;
+  return { ...user, email_verified: Boolean(user.email_verified), isMainAdmin, proProfile };
 }
 
 // --- HEALTH & STATS ---
@@ -4385,6 +4401,110 @@ app.patch('/api/admin/remediation/:id', adminMiddleware, (req, res) => {
     `status=${nextStatus}${nextNotes ? `, notes=${nextNotes.slice(0, 120)}` : ''}`
   );
   res.json({ ok: true, status: nextStatus });
+});
+
+// --- MAIN OWNER ADMIN ONLY: EXECUTIVE FINANCIALS & REVENUE MATH ---
+app.get('/api/admin/owner-financials', mainAdminMiddleware, (_req, res) => {
+  const creditPackSalesUsd = Number(
+    db
+      .prepare("SELECT COALESCE(SUM(amount_usd), 0) as s FROM credit_transactions WHERE credits_delta > 0 AND amount_usd > 0 AND description NOT LIKE '%Membership%'")
+      .get().s || 0
+  );
+  const membershipAndAddonUsd = Number(
+    db
+      .prepare("SELECT COALESCE(SUM(amount_usd), 0) as s FROM credit_transactions WHERE amount_usd > 0 AND (description LIKE '%Membership%' OR description LIKE '%Badge%' OR description LIKE '%Receptionist%')")
+      .get().s || 0
+  );
+  const sponsorshipMrrUsd = Number(
+    db
+      .prepare("SELECT COALESCE(SUM(monthly_price_usd), 0) as s FROM contitiser_sponsorships WHERE status = 'active'")
+      .get().s || 0
+  );
+  const escrowFeesUsd = Number(
+    db
+      .prepare("SELECT COALESCE(SUM(platform_fee_usd), 0) as s FROM job_deposits WHERE status IN ('held_in_escrow', 'released')")
+      .get().s || 0
+  );
+  const escrowVolumeUsd = Number(
+    db
+      .prepare("SELECT COALESCE(SUM(deposit_amount_usd), 0) as s FROM job_deposits WHERE status IN ('held_in_escrow', 'released')")
+      .get().s || 0
+  );
+  const instantBookFeesUsd = Number(
+    db.prepare("SELECT COALESCE(SUM(platform_fee_usd), 0) as s FROM instant_bookings WHERE status != 'cancelled'").get().s || 0
+  );
+  const careMembershipUsd = Number(
+    db.prepare("SELECT COALESCE(SUM(price_usd), 0) as s FROM care_memberships WHERE status = 'active'").get().s || 0
+  );
+  const invoiceSpreadUsd = Number(
+    db.prepare("SELECT COALESCE(SUM(platform_spread_usd), 0) as s FROM pro_invoices WHERE status = 'paid'").get().s || 0
+  );
+  const contilistPayFeesUsd = Number(
+    db.prepare('SELECT COALESCE(SUM(spread_fee_usd + instant_fee_usd), 0) as s FROM contilist_pay_txns').get().s || 0
+  );
+  const enterpriseSlaMrrUsd = Number(
+    db.prepare("SELECT COALESCE(SUM(monthly_fee_usd), 0) as s FROM enterprise_sla_contracts WHERE status = 'active'").get().s || 0
+  );
+  const homefaxRevenueUsd = Number(
+    db.prepare('SELECT COALESCE(SUM(price_usd), 0) as s FROM homefax_orders').get().s || 0
+  );
+  const payrollFeesUsd = Number(
+    db.prepare('SELECT COALESCE(SUM(platform_fee_usd), 0) as s FROM payroll_runs').get().s || 0
+  );
+
+  // City Partner 25% rev-share liability
+  const partnerAttributedSpendUsd = Number(
+    db
+      .prepare(`
+        SELECT COALESCE(SUM(ct.amount_usd), 0) as s
+        FROM credit_transactions ct
+        JOIN pro_profiles p ON p.id = ct.pro_id
+        WHERE p.partner_code IS NOT NULL AND p.partner_code != '' AND ct.amount_usd > 0
+      `)
+      .get().s || 0
+  );
+  const partnerCommissionsOwedUsd = Number((partnerAttributedSpendUsd * 0.25).toFixed(2));
+
+  const streams = [
+    { key: 'credits', name: 'Lead Credit Pack Sales ($2.50/cr)', revenueUsd: Number(creditPackSalesUsd.toFixed(2)), recurring: false },
+    { key: 'memberships', name: 'Pro Tiers ($79/$199/$399), Badges & AI Add-On', revenueUsd: Number(membershipAndAddonUsd.toFixed(2)), recurring: true },
+    { key: 'sponsorships', name: 'Contitiser City Takeovers ($200/mo)', revenueUsd: Number(sponsorshipMrrUsd.toFixed(2)), recurring: true },
+    { key: 'escrow', name: 'Job Escrow Protection Fees (2%)', revenueUsd: Number(escrowFeesUsd.toFixed(2)), recurring: false },
+    { key: 'instant_book', name: 'Instant Book Fixed-Price Fees (16%)', revenueUsd: Number(instantBookFeesUsd.toFixed(2)), recurring: false },
+    { key: 'care', name: 'ContiList Care Memberships ($19/mo · $199/yr)', revenueUsd: Number(careMembershipUsd.toFixed(2)), recurring: true },
+    { key: 'invoices', name: 'Pro Invoicing & BNPL Spread (1%–2.5%)', revenueUsd: Number(invoiceSpreadUsd.toFixed(2)), recurring: false },
+    { key: 'pay', name: 'ContiList Pay Spread + Instant Payouts', revenueUsd: Number(contilistPayFeesUsd.toFixed(2)), recurring: false },
+    { key: 'enterprise_sla', name: 'National Enterprise SLAs (MRR)', revenueUsd: Number(enterpriseSlaMrrUsd.toFixed(2)), recurring: true },
+    { key: 'homefax', name: 'HomeFax & AutoFax Reports ($29–$49)', revenueUsd: Number(homefaxRevenueUsd.toFixed(2)), recurring: false },
+    { key: 'payroll', name: 'Trade Payroll Fees ($49/mo + $8/tech)', revenueUsd: Number(payrollFeesUsd.toFixed(2)), recurring: true },
+  ];
+
+  const grossRevenueUsd = Number(streams.reduce((acc, s) => acc + s.revenueUsd, 0).toFixed(2));
+  const netRevenueUsd = Number(Math.max(0, grossRevenueUsd - partnerCommissionsOwedUsd).toFixed(2));
+  const activeMrrUsd = Number(
+    (sponsorshipMrrUsd + enterpriseSlaMrrUsd + (careMembershipUsd / 12)).toFixed(2)
+  );
+
+  const kpis = {
+    totalCustomers: db.prepare("SELECT COUNT(*) as c FROM users WHERE role = 'customer'").get().c,
+    totalPros: db.prepare('SELECT COUNT(*) as c FROM pro_profiles').get().c,
+    verifiedPros: db.prepare("SELECT COUNT(*) as c FROM pro_profiles WHERE verification_status = 'verified'").get().c,
+    paidTierPros: db.prepare('SELECT COUNT(*) as c FROM pro_profiles WHERE priority_plan = 1').get().c,
+    totalRequests: db.prepare('SELECT COUNT(*) as c FROM requests').get().c,
+    totalQuotes: db.prepare('SELECT COUNT(*) as c FROM quotes').get().c,
+    voucherClaims: db.prepare('SELECT COUNT(*) as c FROM deal_claims').get().c,
+    escrowVolumeUsd: Number(escrowVolumeUsd.toFixed(2)),
+  };
+
+  res.json({
+    ownerEmail: MAIN_ADMIN_EMAIL,
+    grossRevenueUsd,
+    partnerCommissionsOwedUsd,
+    netRevenueUsd,
+    activeMrrUsd,
+    streams,
+    kpis,
+  });
 });
 
 // --- DYNAMIC SEO XML SITEMAP (ALL SERVICES x 100 CANADA & USA CITIES) & ROBOTS.TXT ---
