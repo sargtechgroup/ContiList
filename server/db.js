@@ -226,6 +226,21 @@ export function initDb() {
       created_at TEXT DEFAULT (datetime('now'))
     );
 
+    CREATE TABLE IF NOT EXISTS site_access_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER,
+      user_email TEXT DEFAULT 'guest',
+      user_role TEXT DEFAULT 'guest',
+      ip_address TEXT DEFAULT '',
+      method TEXT NOT NULL,
+      path TEXT NOT NULL,
+      action_summary TEXT DEFAULT '',
+      status_code INTEGER DEFAULT 200,
+      duration_ms INTEGER DEFAULT 0,
+      admin_note TEXT DEFAULT '',
+      created_at TEXT DEFAULT (datetime('now'))
+    );
+
     CREATE TABLE IF NOT EXISTS contitiser_campaigns (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
