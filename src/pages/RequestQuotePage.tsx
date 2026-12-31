@@ -9,6 +9,8 @@ import {
   Sparkles,
   Star,
   Clock,
+  Plus,
+  X,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
@@ -42,6 +44,9 @@ export function RequestQuotePage() {
   const [location, setLocation] = useState(searchParams.get('location') || user?.location || 'Austin, TX 78701');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [customDetails, setCustomDetails] = useState<Array<{ id: string; label: string; value: string }>>([]);
+  const [newDetailLabel, setNewDetailLabel] = useState('');
+  const [newDetailValue, setNewDetailValue] = useState('');
 
   // Guest signup fields if not logged in
   const [guestName, setGuestName] = useState('');
@@ -95,11 +100,54 @@ export function RequestQuotePage() {
     setStep(2);
   };
 
+  const quickDetailTemplates = [
+    { label: 'Carpet Cleaning', placeholder: 'e.g. 3 bedrooms + stairs' },
+    { label: 'Number of Rooms', placeholder: 'e.g. 4 rooms' },
+    { label: 'Square Footage (sq ft)', placeholder: 'e.g. 1,800 sq ft' },
+    { label: 'Bathrooms', placeholder: 'e.g. 2.5 baths' },
+    { label: 'Pets / Special Care', placeholder: 'e.g. Dog-friendly products' },
+    { label: 'Materials / Equipment', placeholder: 'e.g. Pro brings supplies' },
+  ];
+
+  const handleAddCustomDetail = (label?: string, value?: string) => {
+    const finalLabel = (label ?? newDetailLabel).trim();
+    const finalValue = (value ?? newDetailValue).trim();
+    if (!finalLabel) return;
+    setCustomDetails((prev) => [
+      ...prev,
+      { id: `${Date.now()}-${Math.random()}`, label: finalLabel, value: finalValue },
+    ]);
+    if (label === undefined) {
+      setNewDetailLabel('');
+      setNewDetailValue('');
+    }
+  };
+
+  const handleUpdateCustomDetail = (id: string, field: 'label' | 'value', val: string) => {
+    setCustomDetails((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, [field]: val } : item))
+    );
+  };
+
+  const handleRemoveCustomDetail = (id: string) => {
+    setCustomDetails((prev) => prev.filter((item) => item.id !== id));
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setSubmitting(true);
     try {
+      const mergedAnswers: Record<string, string> = { ...answers };
+      for (const item of customDetails) {
+        if (item.label.trim() && item.value.trim()) {
+          mergedAnswers[item.label.trim()] = item.value.trim();
+        }
+      }
+      if (newDetailLabel.trim() && newDetailValue.trim()) {
+        mergedAnswers[newDetailLabel.trim()] = newDetailValue.trim();
+      }
+
       const serviceName = selectedService?.name || customServiceName || 'General Service';
       const resolvedTitle = title.trim() || `${serviceName} needed in ${location}`;
       const res = await api<{
@@ -118,7 +166,7 @@ export function RequestQuotePage() {
           location,
           budget,
           timeline,
-          answers,
+          answers: mergedAnswers,
           guest_name: guestName,
           guest_email: guestEmail,
           guest_password: guestPassword,
@@ -458,9 +506,102 @@ export function RequestQuotePage() {
                 />
               </div>
 
+              {/* Flexible Custom Details Builder */}
+              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3">
+                <div>
+                  <label className="block text-sm font-semibold text-slate-800">
+                    Add Specific Details (optional)
+                  </label>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Add anything pros should know — e.g. Carpet Cleaning, number of rooms, sq ft, or any custom requirement.
+                  </p>
+                </div>
+
+                {/* Quick-add preset chips */}
+                <div className="flex flex-wrap gap-1.5">
+                  {quickDetailTemplates.map((tpl) => (
+                    <button
+                      key={tpl.label}
+                      type="button"
+                      onClick={() => handleAddCustomDetail(tpl.label, '')}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-blue-400 hover:text-blue-700 text-xs font-medium text-slate-700 transition-colors cursor-pointer"
+                    >
+                      <Plus className="w-3 h-3" /> {tpl.label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Added custom rows */}
+                {customDetails.length > 0 && (
+                  <div className="space-y-2 pt-1">
+                    {customDetails.map((item) => (
+                      <div key={item.id} className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          value={item.label}
+                          onChange={(e) =>
+                            handleUpdateCustomDetail(item.id, 'label', e.target.value)
+                          }
+                          placeholder="Detail (e.g. Rooms)"
+                          className="w-2/5 px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-800 focus:outline-none focus:border-blue-500"
+                        />
+                        <input
+                          type="text"
+                          value={item.value}
+                          onChange={(e) =>
+                            handleUpdateCustomDetail(item.id, 'value', e.target.value)
+                          }
+                          placeholder="Value (e.g. 3 rooms, 1,500 sq ft)"
+                          className="flex-1 px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs text-slate-800 focus:outline-none focus:border-blue-500"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveCustomDetail(item.id)}
+                          className="p-2 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer"
+                          title="Remove detail"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Add any custom field row */}
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-1">
+                  <input
+                    type="text"
+                    value={newDetailLabel}
+                    onChange={(e) => setNewDetailLabel(e.target.value)}
+                    placeholder="Custom field (e.g. Sq Ft, Rooms, Stain Type)"
+                    className="sm:w-2/5 px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs focus:outline-none focus:border-blue-500"
+                  />
+                  <input
+                    type="text"
+                    value={newDetailValue}
+                    onChange={(e) => setNewDetailValue(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddCustomDetail();
+                      }
+                    }}
+                    placeholder="Value (e.g. 1,800 sq ft)"
+                    className="flex-1 px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs focus:outline-none focus:border-blue-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleAddCustomDetail()}
+                    className="inline-flex items-center justify-center gap-1 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shrink-0 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Add
+                  </button>
+                </div>
+              </div>
+
               <div>
                 <label className="block text-sm font-semibold text-slate-800 mb-1.5">
-                  Additional details (helps pros give accurate quotes)
+                  Additional notes (helps pros give accurate quotes)
                 </label>
                 <textarea
                   rows={4}

@@ -263,6 +263,26 @@ function seedDatabase() {
 
   const services = [
     ['home-garden', 'house-cleaning', 'House Cleaning', 1, '$120 - $260', 4, defaultHomeQuestions],
+    [
+      'home-garden',
+      'carpet-cleaning',
+      'Carpet Cleaning',
+      1,
+      '$110 - $320',
+      4,
+      [
+        {
+          key: 'rooms',
+          label: 'How many rooms / areas need cleaning?',
+          options: ['1 - 2 rooms', '3 - 4 rooms', '5+ rooms / whole home', 'Stairs / rugs only'],
+        },
+        {
+          key: 'sqft',
+          label: 'Approximate square footage?',
+          options: ['Under 500 sq ft', '500 - 1,200 sq ft', '1,200 - 2,500 sq ft', '2,500+ sq ft'],
+        },
+      ],
+    ],
     ['home-garden', 'landscaping', 'Landscaping & Gardening', 1, '$300 - $1,500', 6, defaultHomeQuestions],
     ['home-garden', 'plumbing', 'Plumbing & Repairs', 1, '$150 - $600', 5, defaultHomeQuestions],
     ['home-garden', 'interior-painting', 'Interior Painting', 1, '$450 - $2,200', 6, defaultHomeQuestions],

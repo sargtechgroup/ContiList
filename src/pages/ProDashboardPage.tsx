@@ -368,14 +368,19 @@ export function ProDashboardPage() {
                         )}
 
                         <div className="flex flex-wrap gap-2 mb-4">
-                          {Object.entries(lead.answers || {}).map(([k, v]) => (
-                            <span
-                              key={k}
-                              className="text-xs px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-medium"
-                            >
-                              {v}
-                            </span>
-                          ))}
+                          {Object.entries(lead.answers || {}).map(([k, v]) => {
+                            const prettyKey = k
+                              .replace(/([a-z])([A-Z])/g, '$1 $2')
+                              .replace(/^./, (c) => c.toUpperCase());
+                            return (
+                              <span
+                                key={k}
+                                className="text-xs px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-medium"
+                              >
+                                <span className="text-slate-500">{prettyKey}:</span> {v}
+                              </span>
+                            );
+                          })}
                         </div>
 
                         <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-slate-500 mb-4">

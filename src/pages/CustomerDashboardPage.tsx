@@ -189,6 +189,24 @@ export function CustomerDashboardPage() {
                   </p>
                 )}
 
+                {req.answers && Object.keys(req.answers).length > 0 && (
+                  <div className="flex flex-wrap gap-2 mb-4">
+                    {Object.entries(req.answers).map(([k, v]) => {
+                      const prettyKey = k
+                        .replace(/([a-z])([A-Z])/g, '$1 $2')
+                        .replace(/^./, (c) => c.toUpperCase());
+                      return (
+                        <span
+                          key={k}
+                          className="text-xs px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-medium"
+                        >
+                          <span className="text-slate-500">{prettyKey}:</span> {v}
+                        </span>
+                      );
+                    })}
+                  </div>
+                )}
+
                 <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-500">
                   <span className="inline-flex items-center gap-1">
                     <MapPin className="w-3.5 h-3.5" /> {req.location}
