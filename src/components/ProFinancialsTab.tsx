@@ -46,7 +46,10 @@ export function ProFinancialsTab({
     );
   }
 
-  const { summary, monthly, ledger } = financials;
+  const { summary, monthly, ledger, transactions = [] } = financials;
+  const totalSiteSpend = summary.totalSiteSpendUsd ?? summary.totalLeadSpendUsd;
+  const dealSpend = summary.dealSpendUsd ?? 0;
+  const prioritySpend = summary.prioritySpendUsd ?? 0;
 
   const filteredLedger = ledger.filter((row) =>
     statusFilter === 'all' ? true : row.status === statusFilter
@@ -143,8 +146,12 @@ export function ProFinancialsTab({
       ['In-Progress Hired Revenue (USD)', summary.inProgressRevenue],
       ['Pending Pipeline Value (USD)', summary.pendingValue],
       ['Declined Quote Value (USD)', summary.declinedValue],
-      ['Total Lead Spend (USD)', summary.totalLeadSpendUsd],
-      ['Net Profit After Lead Spend (USD)', summary.netProfitUsd],
+      ['Lead Unlock Spend (USD)', summary.totalLeadSpendUsd],
+      ['Local Deals / Ad Spend (USD)', dealSpend],
+      ['Priority Membership Spend (USD)', prioritySpend],
+      ['Total ContiList Site Spend (USD)', totalSiteSpend],
+      ['Net Profit After All Site Spend (USD)', summary.netProfitUsd],
+      ['Total Credits Purchased (USD)', summary.totalCreditsPurchasedUsd],
       ['ROI Multiple', summary.roiMultiple],
       ['Accepted Quotes', summary.acceptedCount],
       ['Pending Quotes', summary.pendingCount],
@@ -208,10 +215,16 @@ export function ProFinancialsTab({
       ]),
     ];
 
+    const spendRows: (string | number)[][] = [
+      ['Date', 'Description', 'Credits Delta', 'Amount (USD)'],
+      ...transactions.map((t) => [t.created_at, t.description, t.credits_delta, Number(t.amount_usd || 0)]),
+    ];
+
     downloadExcelWorkbook(`ContiList-Financials-${safeBiz}-${dateStr}.xlsx`, [
       { name: 'Financial Summary', rows: summaryRows },
       { name: 'Monthly P&L', rows: monthlyRows },
       { name: 'Quote & Revenue Ledger', rows: ledgerRows },
+      { name: 'Site Credit Spend', rows: spendRows },
     ]);
   };
 
@@ -314,22 +327,21 @@ export function ProFinancialsTab({
 
         <div className="bg-white rounded-2xl border border-slate-200 p-5">
           <div className="flex items-center justify-between text-xs font-semibold text-slate-500 mb-2">
-            <span>Lead Spend (Marketing Cost)</span>
+            <span>Total ContiList Site Spend</span>
             <Coins className="w-4 h-4 text-amber-500" />
           </div>
           <div className="font-display text-2xl font-extrabold text-slate-900">
-            {money(summary.totalLeadSpendUsd)}
+            {money(totalSiteSpend)}
           </div>
           <div className="text-xs text-slate-500 mt-1.5 space-y-0.5">
             <div>
-              Credits Used:{' '}
-              <strong className="text-slate-700">{summary.totalCreditsUsed} cr</strong> ($2.50/cr)
+              Leads: <strong className="text-slate-700">{money(summary.totalLeadSpendUsd)}</strong>{' '}
+              • Deals: <strong className="text-slate-700">{money(dealSpend)}</strong>
             </div>
             <div>
-              Cost per Hire:{' '}
-              <strong className="text-slate-700">
-                {summary.acceptedCount > 0 ? money(summary.costPerHire) : '—'}
-              </strong>
+              Credits Spent:{' '}
+              <strong className="text-slate-700">{summary.totalCreditsUsed} cr</strong>
+              {prioritySpend > 0 ? ` • Priority: ${money(prioritySpend)}` : ''}
             </div>
           </div>
         </div>
@@ -589,6 +601,51 @@ export function ProFinancialsTab({
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+      </div>
+      {/* Site Credit & Ad Spend Log */}
+      <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+          <div>
+            <h3 className="font-display font-bold text-base text-slate-900">
+              ContiList Credit & Site Spend Log
+            </h3>
+            <p className="text-xs text-slate-500">
+              Every credit spent on leads, Local Deals, Priority Membership, and credit pack purchases.
+            </p>
+          </div>
+          <span className="text-xs font-bold text-slate-700">
+            Wallet: {summary.currentCredits} cr ({money(summary.currentCreditsValueUsd)})
+          </span>
+        </div>
+        {transactions.length === 0 ? (
+          <div className="p-6 text-center text-xs text-slate-500">
+            No credit transactions recorded yet.
+          </div>
+        ) : (
+          <div className="divide-y divide-slate-100">
+            {transactions.map((t) => (
+              <div
+                key={t.id}
+                className="px-6 py-3 flex items-center justify-between gap-4 text-xs"
+              >
+                <div>
+                  <div className="font-semibold text-slate-900">{t.description}</div>
+                  <div className="text-[11px] text-slate-400">{t.created_at}</div>
+                </div>
+                <div className="text-right shrink-0">
+                  <div
+                    className={`font-bold ${
+                      t.credits_delta > 0 ? 'text-emerald-600' : 'text-amber-700'
+                    }`}
+                  >
+                    {t.credits_delta > 0 ? `+${t.credits_delta}` : t.credits_delta} Credits
+                  </div>
+                  <div className="text-[11px] text-slate-500">{money(t.amount_usd)}</div>
+                </div>
+              </div>
+            ))}
           </div>
         )}
       </div>

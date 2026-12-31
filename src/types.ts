@@ -248,7 +248,12 @@ export interface ProFinancialsResponse {
     totalQuotes: number;
     winRatePct: number;
     totalLeadSpendUsd: number;
+    dealSpendUsd?: number;
+    dealCreditsUsed?: number;
+    prioritySpendUsd?: number;
+    totalSiteSpendUsd?: number;
     totalCreditsUsed: number;
+    totalLeadCreditsUsed?: number;
     totalCreditsPurchasedUsd: number;
     currentCredits: number;
     currentCreditsValueUsd: number;
@@ -260,6 +265,7 @@ export interface ProFinancialsResponse {
   };
   monthly: ProFinancialMonthly[];
   ledger: ProFinancialLedgerItem[];
+  transactions?: CreditTransaction[];
 }
 
 export interface Review {

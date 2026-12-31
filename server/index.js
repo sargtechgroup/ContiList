@@ -553,15 +553,52 @@ app.get('/api/pros/me/financials', authMiddleware, (req, res) => {
   });
 
   const totalCreditsPurchasedUsd = txns
-    .filter((t) => t.credits_delta > 0)
+    .filter((t) => t.credits_delta > 0 && !String(t.description || '').includes('Priority Membership'))
     .reduce((sum, t) => sum + Number(t.amount_usd || 0), 0);
 
-  const netProfitUsd = Number((acceptedRevenue - totalLeadSpendUsd).toFixed(2));
+  const dealAdTxns = txns.filter(
+    (t) => t.credits_delta < 0 && String(t.description || '').includes('Local Deal')
+  );
+  const dealSpendUsd = Number(
+    dealAdTxns.reduce((sum, t) => sum + Number(t.amount_usd || 0), 0).toFixed(2)
+  );
+  const dealCreditsUsed = dealAdTxns.reduce((sum, t) => sum + Math.abs(Number(t.credits_delta || 0)), 0);
+
+  const priorityTxns = txns.filter((t) =>
+    String(t.description || '').includes('Priority Membership')
+  );
+  const prioritySpendUsd = Number(
+    priorityTxns.reduce((sum, t) => sum + Number(t.amount_usd || 0), 0).toFixed(2)
+  );
+
+  // Add deal & priority spend into monthly P&L
+  for (const t of [...dealAdTxns, ...priorityTxns]) {
+    const monthKey = String(t.created_at || new Date().toISOString()).slice(0, 7);
+    if (!monthlyMap.has(monthKey)) {
+      monthlyMap.set(monthKey, {
+        month: monthKey,
+        acceptedCount: 0,
+        declinedCount: 0,
+        pendingCount: 0,
+        revenue: 0,
+        declinedValue: 0,
+        leadSpend: 0,
+        netProfit: 0,
+      });
+    }
+    const m = monthlyMap.get(monthKey);
+    m.leadSpend = Number((m.leadSpend + Number(t.amount_usd || 0)).toFixed(2));
+    m.netProfit = Number((m.revenue - m.leadSpend).toFixed(2));
+  }
+
+  const totalSiteSpendUsd = Number((totalLeadSpendUsd + dealSpendUsd + prioritySpendUsd).toFixed(2));
+  const totalAllCreditsSpent = totalCreditsUsed + dealCreditsUsed;
+  const netProfitUsd = Number((acceptedRevenue - totalSiteSpendUsd).toFixed(2));
   const decidedCount = acceptedCount + declinedCount;
   const winRatePct = decidedCount > 0 ? Math.round((acceptedCount / decidedCount) * 100) : 0;
   const avgJobValue = acceptedCount > 0 ? Number((acceptedRevenue / acceptedCount).toFixed(2)) : 0;
-  const costPerHire = acceptedCount > 0 ? Number((totalLeadSpendUsd / acceptedCount).toFixed(2)) : 0;
-  const roiMultiple = totalLeadSpendUsd > 0 ? Number((acceptedRevenue / totalLeadSpendUsd).toFixed(1)) : 0;
+  const costPerHire = acceptedCount > 0 ? Number((totalSiteSpendUsd / acceptedCount).toFixed(2)) : 0;
+  const roiMultiple = totalSiteSpendUsd > 0 ? Number((acceptedRevenue / totalSiteSpendUsd).toFixed(1)) : 0;
 
   res.json({
     summary: {
@@ -576,7 +613,12 @@ app.get('/api/pros/me/financials', authMiddleware, (req, res) => {
       totalQuotes: quotes.length,
       winRatePct,
       totalLeadSpendUsd: Number(totalLeadSpendUsd.toFixed(2)),
-      totalCreditsUsed,
+      dealSpendUsd,
+      dealCreditsUsed,
+      prioritySpendUsd,
+      totalSiteSpendUsd,
+      totalCreditsUsed: totalAllCreditsSpent,
+      totalLeadCreditsUsed: totalCreditsUsed,
       totalCreditsPurchasedUsd: Number(totalCreditsPurchasedUsd.toFixed(2)),
       currentCredits: pro.credits,
       currentCreditsValueUsd: Number((pro.credits * CREDIT_PRICE_USD).toFixed(2)),
@@ -588,6 +630,7 @@ app.get('/api/pros/me/financials', authMiddleware, (req, res) => {
     },
     monthly: Array.from(monthlyMap.values()).sort((a, b) => b.month.localeCompare(a.month)),
     ledger,
+    transactions: txns,
   });
 });
 
