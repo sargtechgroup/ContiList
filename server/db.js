@@ -475,6 +475,99 @@ export function initDb() {
       status TEXT NOT NULL DEFAULT 'active',
       created_at TEXT DEFAULT (datetime('now'))
     );
+
+    CREATE TABLE IF NOT EXISTS pro_os_jobs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      pro_id INTEGER NOT NULL REFERENCES pro_profiles(id) ON DELETE CASCADE,
+      customer_name TEXT NOT NULL,
+      address TEXT NOT NULL,
+      service_name TEXT NOT NULL,
+      assigned_tech TEXT DEFAULT 'Lead Tech',
+      scheduled_for TEXT NOT NULL,
+      amount_usd REAL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'scheduled' CHECK(status IN ('scheduled', 'en_route', 'on_site', 'completed')),
+      eta_minutes INTEGER DEFAULT 15,
+      created_at TEXT DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS contilist_pay_txns (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      pro_id INTEGER NOT NULL REFERENCES pro_profiles(id) ON DELETE CASCADE,
+      customer_name TEXT NOT NULL,
+      description TEXT NOT NULL,
+      gross_amount_usd REAL NOT NULL,
+      spread_fee_usd REAL NOT NULL,
+      instant_payout INTEGER DEFAULT 0,
+      instant_fee_usd REAL DEFAULT 0,
+      net_payout_usd REAL NOT NULL,
+      txn_ref TEXT NOT NULL UNIQUE,
+      created_at TEXT DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS oem_api_keys (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      brand_name TEXT NOT NULL,
+      api_key TEXT NOT NULL UNIQUE,
+      dispatches_count INTEGER DEFAULT 0,
+      active INTEGER DEFAULT 1,
+      created_at TEXT DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS sponsored_auctions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      pro_id INTEGER NOT NULL REFERENCES pro_profiles(id) ON DELETE CASCADE,
+      service_slug TEXT NOT NULL,
+      service_name TEXT NOT NULL,
+      city TEXT NOT NULL,
+      cpc_bid_usd REAL NOT NULL,
+      daily_budget_usd REAL NOT NULL,
+      active INTEGER DEFAULT 1,
+      created_at TEXT DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS enterprise_sla_contracts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      brand_name TEXT NOT NULL,
+      locations_count INTEGER NOT NULL DEFAULT 10,
+      trades_summary TEXT NOT NULL,
+      sla_tier TEXT NOT NULL DEFAULT '4-Hour Response',
+      monthly_fee_usd REAL NOT NULL DEFAULT 3500,
+      status TEXT NOT NULL DEFAULT 'active',
+      created_at TEXT DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS warranty_plans (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+      plan_type TEXT NOT NULL DEFAULT 'home_auto_combo',
+      monthly_price_usd REAL NOT NULL DEFAULT 59,
+      status TEXT NOT NULL DEFAULT 'active',
+      created_at TEXT DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS warranty_claims (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      system_type TEXT NOT NULL,
+      issue_summary TEXT NOT NULL,
+      location TEXT NOT NULL,
+      claim_ref TEXT NOT NULL UNIQUE,
+      status TEXT NOT NULL DEFAULT 'dispatched',
+      request_id INTEGER REFERENCES requests(id) ON DELETE SET NULL,
+      created_at TEXT DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS capital_applications (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      pro_id INTEGER NOT NULL REFERENCES pro_profiles(id) ON DELETE CASCADE,
+      requested_amount_usd REAL NOT NULL,
+      origination_fee_usd REAL NOT NULL,
+      purpose TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pre_approved',
+      created_at TEXT DEFAULT (datetime('now'))
+    );
   `);
 
   // Ensure all real trade services & auto services exist

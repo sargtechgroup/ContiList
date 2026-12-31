@@ -3786,6 +3786,243 @@ app.post('/api/phase5/enroll', authMiddleware, (req, res) => {
   res.status(201).json({ ok: true, enrollment: created });
 });
 
+function requireFeatureFlag(key) {
+  return (_req, res, next) => {
+    const flag = db.prepare('SELECT label, enabled FROM feature_flags WHERE key = ?').get(key);
+    if (!flag || !flag.enabled) {
+      return res.status(403).json({
+        error: `${flag?.label || key} is currently deactivated. Enable it in /admin → Features (On/Off).`,
+      });
+    }
+    next();
+  };
+}
+
+// 1. CONTILIST PRO OS — FIELD SERVICE SAAS ($199/MO)
+app.get('/api/phase5/pro-os/jobs', authMiddleware, requireFeatureFlag('pro_os_saas'), (req, res) => {
+  const pro = db.prepare('SELECT id FROM pro_profiles WHERE user_id = ?').get(req.user.id);
+  if (!pro) return res.json([]);
+  const rows = db.prepare('SELECT * FROM pro_os_jobs WHERE pro_id = ? ORDER BY id DESC LIMIT 50').all(pro.id);
+  res.json(rows);
+});
+
+app.post('/api/phase5/pro-os/jobs', authMiddleware, requireFeatureFlag('pro_os_saas'), (req, res) => {
+  if (req.user.role !== 'pro') return res.status(403).json({ error: 'Pro account required.' });
+  const pro = db.prepare('SELECT id FROM pro_profiles WHERE user_id = ?').get(req.user.id);
+  if (!pro) return res.status(404).json({ error: 'Pro profile not found.' });
+  const { customer_name, address, service_name, assigned_tech = 'Lead Tech', scheduled_for, amount_usd = 0 } = req.body || {};
+  if (!customer_name || !address || !service_name || !scheduled_for) {
+    return res.status(400).json({ error: 'Customer, address, service, and date/time are required.' });
+  }
+  const ins = db
+    .prepare(
+      'INSERT INTO pro_os_jobs (pro_id, customer_name, address, service_name, assigned_tech, scheduled_for, amount_usd, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+    )
+    .run(pro.id, clampText(customer_name, 100), clampText(address, 180), clampText(service_name, 100), clampText(assigned_tech, 60), clampText(scheduled_for, 60), Math.max(0, Number(amount_usd) || 0), 'scheduled');
+  res.status(201).json(db.prepare('SELECT * FROM pro_os_jobs WHERE id = ?').get(Number(ins.lastInsertRowid)));
+});
+
+app.patch('/api/phase5/pro-os/jobs/:id/status', authMiddleware, requireFeatureFlag('pro_os_saas'), (req, res) => {
+  const pro = db.prepare('SELECT id FROM pro_profiles WHERE user_id = ?').get(req.user.id);
+  if (!pro) return res.status(403).json({ error: 'Pro required.' });
+  const status = String(req.body?.status || 'scheduled');
+  if (!['scheduled', 'en_route', 'on_site', 'completed'].includes(status)) {
+    return res.status(400).json({ error: 'Invalid status.' });
+  }
+  const eta = status === 'en_route' ? Math.max(3, Number(req.body?.eta_minutes) || 8) : 0;
+  db.prepare('UPDATE pro_os_jobs SET status = ?, eta_minutes = ? WHERE id = ? AND pro_id = ?').run(
+    status,
+    eta,
+    Number(req.params.id),
+    pro.id
+  );
+  res.json({ ok: true });
+});
+
+// 2. CONTILIST PAY — TAP-TO-PAY & INSTANT PAYOUTS (1.2% SPREAD + 1.5% INSTANT)
+app.get('/api/phase5/pay/txns', authMiddleware, requireFeatureFlag('contilist_pay'), (req, res) => {
+  const pro = db.prepare('SELECT id FROM pro_profiles WHERE user_id = ?').get(req.user.id);
+  if (!pro) return res.json([]);
+  res.json(db.prepare('SELECT * FROM contilist_pay_txns WHERE pro_id = ? ORDER BY id DESC LIMIT 50').all(pro.id));
+});
+
+app.post('/api/phase5/pay/charge', authMiddleware, requireFeatureFlag('contilist_pay'), (req, res) => {
+  if (req.user.role !== 'pro') return res.status(403).json({ error: 'Pro account required.' });
+  const pro = db.prepare('SELECT id FROM pro_profiles WHERE user_id = ?').get(req.user.id);
+  if (!pro) return res.status(404).json({ error: 'Pro not found.' });
+  const { customer_name, description, gross_amount_usd, instant_payout = false } = req.body || {};
+  const gross = Number(gross_amount_usd);
+  if (!customer_name || !description || !gross || gross < 10) {
+    return res.status(400).json({ error: 'Customer name, description, and amount ($10+) are required.' });
+  }
+  const spread = Number((gross * 0.012).toFixed(2));
+  const instantFee = instant_payout ? Number((gross * 0.015).toFixed(2)) : 0;
+  const net = Number((gross - spread - instantFee).toFixed(2));
+  const ref = `PAY-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+  const ins = db
+    .prepare(
+      'INSERT INTO contilist_pay_txns (pro_id, customer_name, description, gross_amount_usd, spread_fee_usd, instant_payout, instant_fee_usd, net_payout_usd, txn_ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    )
+    .run(pro.id, clampText(customer_name, 100), clampText(description, 160), gross, spread, instant_payout ? 1 : 0, instantFee, net, ref);
+  res.status(201).json(db.prepare('SELECT * FROM contilist_pay_txns WHERE id = ?').get(Number(ins.lastInsertRowid)));
+});
+
+// 3. NATIONAL RETAIL & OEM INSTALLATION API
+app.get('/api/phase5/oem/keys', authMiddleware, requireFeatureFlag('oem_install_api'), (req, res) => {
+  res.json(db.prepare('SELECT * FROM oem_api_keys WHERE user_id = ? ORDER BY id DESC').all(req.user.id));
+});
+
+app.post('/api/phase5/oem/keys', authMiddleware, requireFeatureFlag('oem_install_api'), (req, res) => {
+  const brandName = clampText(req.body?.brand_name, 120);
+  if (!brandName) return res.status(400).json({ error: 'Brand / Retailer name is required.' });
+  const apiKey = `cl_oem_${crypto.randomBytes(12).toString('hex')}`;
+  const ins = db
+    .prepare('INSERT INTO oem_api_keys (user_id, brand_name, api_key) VALUES (?, ?, ?)')
+    .run(req.user.id, brandName, apiKey);
+  res.status(201).json(db.prepare('SELECT * FROM oem_api_keys WHERE id = ?').get(Number(ins.lastInsertRowid)));
+});
+
+app.post('/api/v1/oem/dispatch', requireFeatureFlag('oem_install_api'), (req, res) => {
+  const apiKey = String(req.headers['x-api-key'] || req.body?.api_key || '').trim();
+  const keyRow = db.prepare('SELECT * FROM oem_api_keys WHERE api_key = ? AND active = 1').get(apiKey);
+  if (!keyRow) return res.status(401).json({ error: 'Invalid or inactive OEM API key.' });
+  const { product_name = 'EV Charger / Smart Appliance', service_slug = 'electrical-services', location, notes = '' } = req.body || {};
+  if (!location) return res.status(400).json({ error: 'Install location/city is required.' });
+  const svc = db
+    .prepare('SELECT s.slug, s.name, s.credit_cost, c.slug as cat_slug FROM services s JOIN categories c ON c.id = s.category_id WHERE s.slug = ?')
+    .get(String(service_slug));
+  const rIns = db
+    .prepare(`
+      INSERT INTO requests (
+        customer_id, service_slug, service_name, category_slug, title, description, company_name,
+        location, budget, timeline, answers_json, credit_cost, is_urgent, status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'open')
+    `)
+    .run(
+      keyRow.user_id,
+      svc?.slug || service_slug,
+      svc?.name || 'OEM Installation',
+      svc?.cat_slug || 'home-garden',
+      `[OEM RETAIL INSTALL] ${clampText(product_name, 100)} (${keyRow.brand_name})`,
+      clampText(notes, 500) || `White-label retail checkout installation order from ${keyRow.brand_name}.`,
+      keyRow.brand_name,
+      clampText(location, 160),
+      'Pre-Contracted OEM Rate',
+      'Within 72 hours',
+      JSON.stringify({ partnerBrand: keyRow.brand_name, product: clampText(product_name, 100) }),
+      svc?.credit_cost || 6
+    );
+  db.prepare('UPDATE oem_api_keys SET dispatches_count = dispatches_count + 1 WHERE id = ?').run(keyRow.id);
+  res.status(201).json({ ok: true, dispatchId: Number(rIns.lastInsertRowid), brand: keyRow.brand_name });
+});
+
+// 4. SPONSORED SEARCH BIDDING AUCTIONS (50 METROS)
+app.get('/api/phase5/auctions', requireFeatureFlag('sponsored_auctions'), (_req, res) => {
+  const rows = db
+    .prepare(`
+      SELECT a.*, p.business_name
+      FROM sponsored_auctions a
+      JOIN pro_profiles p ON p.id = a.pro_id
+      WHERE a.active = 1
+      ORDER BY a.cpc_bid_usd DESC, a.id DESC LIMIT 50
+    `)
+    .all();
+  res.json(rows);
+});
+
+app.post('/api/phase5/auctions/bid', authMiddleware, requireFeatureFlag('sponsored_auctions'), (req, res) => {
+  if (req.user.role !== 'pro') return res.status(403).json({ error: 'Pro account required to place CPC bids.' });
+  const pro = db.prepare('SELECT id FROM pro_profiles WHERE user_id = ?').get(req.user.id);
+  if (!pro) return res.status(404).json({ error: 'Pro not found.' });
+  const { service_slug = 'plumbing', city, cpc_bid_usd, daily_budget_usd } = req.body || {};
+  const bid = Number(cpc_bid_usd);
+  const budget = Number(daily_budget_usd);
+  const cleanCity = maskLocationToCity(clampText(city, 100));
+  if (!cleanCity || !bid || bid < 1 || bid > 100 || !budget || budget < 10) {
+    return res.status(400).json({ error: 'City, CPC bid ($1–$100), and daily budget ($10+) are required.' });
+  }
+  const svc = db.prepare('SELECT slug, name FROM services WHERE slug = ?').get(String(service_slug));
+  const ins = db
+    .prepare('INSERT INTO sponsored_auctions (pro_id, service_slug, service_name, city, cpc_bid_usd, daily_budget_usd, active) VALUES (?, ?, ?, ?, ?, ?, 1)')
+    .run(pro.id, svc?.slug || service_slug, svc?.name || service_slug, cleanCity, bid, budget);
+  res.status(201).json(db.prepare('SELECT * FROM sponsored_auctions WHERE id = ?').get(Number(ins.lastInsertRowid)));
+});
+
+// 5. NATIONAL ENTERPRISE & FRANCHISE SLAs
+app.get('/api/phase5/enterprise-slas', authMiddleware, requireFeatureFlag('enterprise_slas'), (req, res) => {
+  res.json(db.prepare('SELECT * FROM enterprise_sla_contracts WHERE user_id = ? ORDER BY id DESC').all(req.user.id));
+});
+
+app.post('/api/phase5/enterprise-slas', authMiddleware, requireFeatureFlag('enterprise_slas'), (req, res) => {
+  const { brand_name, locations_count = 25, trades_summary, sla_tier = '4-Hour Response' } = req.body || {};
+  if (!brand_name || !trades_summary) {
+    return res.status(400).json({ error: 'Brand/REIT name and covered trades are required.' });
+  }
+  const locs = Math.max(5, Number(locations_count) || 25);
+  const monthlyFee = locs >= 100 ? 6500 : locs >= 25 ? 3500 : 1800;
+  const ins = db
+    .prepare('INSERT INTO enterprise_sla_contracts (user_id, brand_name, locations_count, trades_summary, sla_tier, monthly_fee_usd, status) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .run(req.user.id, clampText(brand_name, 120), locs, clampText(trades_summary, 240), clampText(sla_tier, 50), monthlyFee, 'active');
+  res.status(201).json(db.prepare('SELECT * FROM enterprise_sla_contracts WHERE id = ?').get(Number(ins.lastInsertRowid)));
+});
+
+// 6. HOME & AUTO WARRANTY PROTECTION PLANS ($59/MO) + CLAIMS
+app.get('/api/phase5/warranty/me', authMiddleware, requireFeatureFlag('home_auto_warranty'), (req, res) => {
+  const plan = db.prepare('SELECT * FROM warranty_plans WHERE user_id = ?').get(req.user.id);
+  const claims = db.prepare('SELECT * FROM warranty_claims WHERE user_id = ? ORDER BY id DESC').all(req.user.id);
+  res.json({ plan: plan || null, claims });
+});
+
+app.post('/api/phase5/warranty/activate', authMiddleware, requireFeatureFlag('home_auto_warranty'), (req, res) => {
+  db.prepare(`
+    INSERT INTO warranty_plans (user_id, plan_type, monthly_price_usd, status)
+    VALUES (?, 'home_auto_combo', 59, 'active')
+    ON CONFLICT(user_id) DO UPDATE SET status = 'active'
+  `).run(req.user.id);
+  res.status(201).json({ ok: true, plan: db.prepare('SELECT * FROM warranty_plans WHERE user_id = ?').get(req.user.id) });
+});
+
+app.post('/api/phase5/warranty/claims', authMiddleware, requireFeatureFlag('home_auto_warranty'), (req, res) => {
+  const plan = db.prepare("SELECT id FROM warranty_plans WHERE user_id = ? AND status = 'active'").get(req.user.id);
+  if (!plan) return res.status(403).json({ error: 'Activate your $59/mo Warranty Plan before filing a claim.' });
+  const { system_type, issue_summary, location } = req.body || {};
+  if (!system_type || !issue_summary || !location) {
+    return res.status(400).json({ error: 'System type, issue summary, and location are required.' });
+  }
+  const ref = `WRN-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+  const ins = db
+    .prepare('INSERT INTO warranty_claims (user_id, system_type, issue_summary, location, claim_ref, status) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(req.user.id, clampText(system_type, 80), clampText(issue_summary, 400), clampText(location, 160), ref, 'dispatched');
+  res.status(201).json(db.prepare('SELECT * FROM warranty_claims WHERE id = ?').get(Number(ins.lastInsertRowid)));
+});
+
+// 7. PRO WORKING CAPITAL & VAN/TOOL FINANCING
+app.get('/api/phase5/capital/offer', authMiddleware, requireFeatureFlag('pro_working_capital'), (req, res) => {
+  const pro = db.prepare('SELECT id, hires_count, credits FROM pro_profiles WHERE user_id = ?').get(req.user.id);
+  if (!pro) return res.json({ eligible: false, maxOfferUsd: 0, applications: [] });
+  const txSum = db
+    .prepare('SELECT COALESCE(SUM(gross_amount_usd), 0) as s FROM contilist_pay_txns WHERE pro_id = ?')
+    .get(pro.id).s;
+  const maxOfferUsd = Math.min(100000, Math.max(5000, Math.round(5000 + pro.hires_count * 1500 + txSum * 0.25)));
+  const applications = db
+    .prepare('SELECT * FROM capital_applications WHERE pro_id = ? ORDER BY id DESC')
+    .all(pro.id);
+  res.json({ eligible: true, maxOfferUsd, applications });
+});
+
+app.post('/api/phase5/capital/apply', authMiddleware, requireFeatureFlag('pro_working_capital'), (req, res) => {
+  if (req.user.role !== 'pro') return res.status(403).json({ error: 'Pro account required.' });
+  const pro = db.prepare('SELECT id FROM pro_profiles WHERE user_id = ?').get(req.user.id);
+  if (!pro) return res.status(404).json({ error: 'Pro not found.' });
+  const amount = Math.min(100000, Math.max(1000, Number(req.body?.requested_amount_usd) || 5000));
+  const purpose = clampText(req.body?.purpose, 160) || 'Service Van & Equipment Upgrade';
+  const fee = Number((amount * 0.04).toFixed(2));
+  const ins = db
+    .prepare('INSERT INTO capital_applications (pro_id, requested_amount_usd, origination_fee_usd, purpose, status) VALUES (?, ?, ?, ?, ?)')
+    .run(pro.id, amount, fee, purpose, 'pre_approved');
+  res.status(201).json(db.prepare('SELECT * FROM capital_applications WHERE id = ?').get(Number(ins.lastInsertRowid)));
+});
+
 // --- DYNAMIC SEO XML SITEMAP (ALL SERVICES x 100 CANADA & USA CITIES) & ROBOTS.TXT ---
 app.get('/robots.txt', (_req, res) => {
   const baseUrl = (process.env.PUBLIC_SITE_URL || 'https://contilist.com').replace(/\/$/, '');
