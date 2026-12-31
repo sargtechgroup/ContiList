@@ -47,7 +47,7 @@ import { ProDealsTab } from '../components/ProDealsTab';
 const CREDIT_PRICE_USD = 2.5;
 
 export function ProDashboardPage() {
-  const { user, demoLogin, refreshUser } = useAuth();
+  const { user, refreshUser } = useAuth();
   const [tab, setTab] = useState<'leads' | 'quotes' | 'deals' | 'financials' | 'photos' | 'verification' | 'billing' | 'profile'>('leads');
   const [leads, setLeads] = useState<ServiceRequest[]>([]);
   const [myQuotes, setMyQuotes] = useState<Quote[]>([]);
@@ -288,13 +288,12 @@ export function ProDashboardPage() {
             >
               Join as a Pro
             </Link>
-            <button
-              type="button"
-              onClick={() => demoLogin('pro')}
-              className="px-5 py-2.5 rounded-xl border border-slate-200 text-slate-700 text-sm font-semibold hover:bg-slate-50 cursor-pointer"
+            <Link
+              to="/login"
+              className="px-5 py-2.5 rounded-xl border border-slate-200 text-slate-700 text-sm font-semibold hover:bg-slate-50"
             >
-              Try Demo Pro Account
-            </button>
+              Pro Sign In
+            </Link>
           </div>
         </div>
       </div>

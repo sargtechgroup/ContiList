@@ -23,7 +23,7 @@ export function Footer() {
                 <ShieldCheck className="w-4 h-4" /> Verified Pros
               </span>
               <span className="inline-flex items-center gap-1 text-amber-400 font-medium">
-                <Star className="w-4 h-4 fill-amber-400" /> 4.9/5 Avg
+                <Star className="w-4 h-4 fill-amber-400" /> Canada & USA
               </span>
             </div>
           </div>

@@ -7,7 +7,6 @@ interface AuthContextValue {
   loading: boolean;
   login: (email: string, password: string) => Promise<User>;
   register: (payload: Record<string, unknown>) => Promise<User>;
-  demoLogin: (role: 'customer' | 'pro') => Promise<User>;
   logout: () => void;
   refreshUser: () => Promise<void>;
   setAuthSession: (token: string, user: User) => void;
@@ -64,15 +63,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return data.user;
   };
 
-  const demoLogin = async (role: 'customer' | 'pro') => {
-    const data = await api<{ token: string; user: User }>('/api/auth/demo', {
-      method: 'POST',
-      body: JSON.stringify({ role }),
-    });
-    setAuthSession(data.token, data.user);
-    return data.user;
-  };
-
   const logout = () => {
     setToken(null);
     setUser(null);
@@ -80,7 +70,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, loading, login, register, demoLogin, logout, refreshUser, setAuthSession }}
+      value={{ user, loading, login, register, logout, refreshUser, setAuthSession }}
     >
       {children}
     </AuthContext.Provider>

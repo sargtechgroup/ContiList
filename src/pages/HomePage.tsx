@@ -236,9 +236,9 @@ export function HomePage() {
           {/* Trust Bar */}
           <div className="mt-14 pt-8 border-t border-slate-200/70 grid grid-cols-2 lg:grid-cols-4 gap-6 max-w-4xl mx-auto">
             {[
-              { icon: ShieldCheck, label: 'Verified Professionals', sub: 'ID & credential checked' },
+              { icon: ShieldCheck, label: 'Manually Vetted Pros', sub: 'License & ID checked' },
               { icon: Zap, label: 'Fast Free Quotes', sub: 'No obligation to hire' },
-              { icon: Star, label: '4.9 ★ Average Rating', sub: 'From verified customers' },
+              { icon: Star, label: 'Verified Reviews', sub: 'Real customer feedback' },
               { icon: MessageSquareText, label: 'Direct Messaging', sub: 'Chat & compare easily' },
             ].map((item) => (
               <div key={item.label} className="flex items-center gap-3">
@@ -496,7 +496,7 @@ export function HomePage() {
               to="/login"
               className="w-full sm:w-auto text-center px-6 py-3.5 rounded-xl bg-blue-500/40 hover:bg-blue-500/60 border border-white/25 text-white font-semibold text-sm transition-colors"
             >
-              Try Demo Pro Account
+              Pro Sign In
             </Link>
           </div>
         </div>

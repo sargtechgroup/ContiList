@@ -42,7 +42,9 @@ export function RequestQuotePage() {
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [timeline, setTimeline] = useState('Within a week');
   const [budget, setBudget] = useState('$250 - $750');
-  const [location, setLocation] = useState(searchParams.get('location') || user?.location || 'Austin, TX 78701');
+  const [location, setLocation] = useState(
+    searchParams.get('location') || user?.location || localStorage.getItem('contilist_user_area') || ''
+  );
   const [title, setTitle] = useState('');
   const [companyName, setCompanyName] = useState('');
   const [description, setDescription] = useState('');

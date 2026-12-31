@@ -2,9 +2,6 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ShieldCheck,
-  User as UserIcon,
-  Briefcase,
-  Sparkles,
   ArrowRight,
   ArrowLeft,
   Upload,
@@ -18,7 +15,7 @@ import type { ServiceItem } from '../types';
 export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { login, register, demoLogin } = useAuth();
+  const { login, register } = useAuth();
 
   const initialRole = searchParams.get('role') === 'pro' ? 'pro' : 'customer';
   const [role, setRole] = useState<'customer' | 'pro'>(initialRole);
@@ -148,19 +145,6 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
     }
   };
 
-  const handleDemo = async (demoRole: 'customer' | 'pro') => {
-    setError('');
-    setLoading(true);
-    try {
-      const u = await demoLogin(demoRole);
-      navigate(u.role === 'pro' ? '/pro' : '/dashboard');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Demo login failed.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const isWide = mode === 'signup' && role === 'pro';
 
   return (
@@ -180,31 +164,6 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
               ? `Pro Onboarding — Step ${proStep} of 2 (+50 free lead credits)`
               : 'Get free quotes from vetted local pros.'}
           </p>
-        </div>
-
-        {/* Instant Demo Buttons */}
-        <div className="mb-6 p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2 flex items-center gap-1.5">
-            <Sparkles className="w-3.5 h-3.5 text-blue-600" /> One-Click Demo Access
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              disabled={loading}
-              onClick={() => handleDemo('customer')}
-              className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 hover:border-blue-400 hover:text-blue-700 text-xs font-semibold text-slate-700 transition-colors cursor-pointer"
-            >
-              <UserIcon className="w-3.5 h-3.5" /> Demo Customer
-            </button>
-            <button
-              type="button"
-              disabled={loading}
-              onClick={() => handleDemo('pro')}
-              className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 hover:border-blue-400 hover:text-blue-700 text-xs font-semibold text-slate-700 transition-colors cursor-pointer"
-            >
-              <Briefcase className="w-3.5 h-3.5" /> Demo Pro
-            </button>
-          </div>
         </div>
 
         {mode === 'signup' && (

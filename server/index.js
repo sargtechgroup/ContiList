@@ -178,7 +178,7 @@ app.post('/api/auth/register', (req, res) => {
 
   const uRes = db
     .prepare('INSERT INTO users (uuid, name, email, password_hash, role, phone, location, avatar_color) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-    .run(newUuid, name.trim(), normalizedEmail, passwordHash, role, phone.trim(), location.trim() || 'Austin, TX', avatarColor);
+    .run(newUuid, name.trim(), normalizedEmail, passwordHash, role, phone.trim(), location.trim(), avatarColor);
 
   const userId = Number(uRes.lastInsertRowid);
 
@@ -215,7 +215,7 @@ app.post('/api/auth/register', (req, res) => {
       (tagline || 'Trusted local professional on ContiList').trim(),
       `Welcome to ${bizName}. We deliver reliable, high-quality service with transparent upfront quotes.`,
       cleanWebsite,
-      location.trim() || 'Austin, TX',
+      location.trim(),
       Number(service_radius_miles) || 25,
       JSON.stringify(resolvedCats),
       JSON.stringify(resolvedServices),
@@ -248,16 +248,6 @@ app.post('/api/auth/login', (req, res) => {
   if (!user || !bcrypt.compareSync(String(password), user.password_hash)) {
     return res.status(401).json({ error: 'Invalid email or password.' });
   }
-  const fullUser = getFullUser(user.id);
-  const token = signToken(fullUser);
-  res.json({ token, user: fullUser });
-});
-
-app.post('/api/auth/demo', (req, res) => {
-  const { role = 'customer' } = req.body || {};
-  const email = role === 'pro' ? 'pro@contilist.com' : 'customer@contilist.com';
-  const user = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
-  if (!user) return res.status(404).json({ error: 'Demo account not found.' });
   const fullUser = getFullUser(user.id);
   const token = signToken(fullUser);
   res.json({ token, user: fullUser });

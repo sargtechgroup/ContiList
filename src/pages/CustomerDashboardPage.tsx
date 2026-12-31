@@ -30,7 +30,7 @@ const STATUS_STYLES: Record<string, string> = {
 };
 
 export function CustomerDashboardPage() {
-  const { user, demoLogin } = useAuth();
+  const { user } = useAuth();
   const [requests, setRequests] = useState<ServiceRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [actionMsg, setActionMsg] = useState('');
@@ -154,13 +154,12 @@ export function CustomerDashboardPage() {
             >
               Log In
             </Link>
-            <button
-              type="button"
-              onClick={() => demoLogin('customer')}
-              className="px-5 py-2.5 rounded-xl border border-slate-200 text-slate-700 text-sm font-semibold hover:bg-slate-50 cursor-pointer"
+            <Link
+              to="/signup"
+              className="px-5 py-2.5 rounded-xl border border-slate-200 text-slate-700 text-sm font-semibold hover:bg-slate-50"
             >
-              Try Demo Customer
-            </button>
+              Create Free Account
+            </Link>
           </div>
         </div>
       </div>
