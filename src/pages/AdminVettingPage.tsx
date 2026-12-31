@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   ShieldCheck,
   Clock,
@@ -20,6 +21,14 @@ import {
   RotateCcw,
   Database,
   ShieldAlert,
+  ArrowLeft,
+  Menu,
+  Megaphone,
+  Target,
+  Power,
+  ListChecks,
+  LifeBuoy,
+  FolderKanban,
 } from 'lucide-react';
 import { api, getToken } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
@@ -101,6 +110,7 @@ export function AdminVettingPage() {
   const [signingIn, setSigningIn] = useState(false);
 
   const [tab, setTab] = useState<'overview' | 'owner_financials' | 'vetting' | 'users' | 'requests' | 'deals' | 'remediation' | 'catalog' | 'contitiser' | 'crm' | 'features' | 'roadmap' | 'security'>('overview');
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [overview, setOverview] = useState<AdminOverview | null>(null);
   const [pros, setPros] = useState<ProProfile[]>([]);
   const [users, setUsers] = useState<AdminUserRow[]>([]);
@@ -321,93 +331,195 @@ export function AdminVettingPage() {
     loadAll();
   };
 
-  return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-9">
-      <div className="bg-slate-900 text-white rounded-3xl p-6 sm:p-8 mb-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-blue-400 mb-1">
-            <LayoutDashboard className="w-4 h-4" /> ContiList.com Admin Site
-          </div>
-          <h1 className="font-display text-2xl sm:text-3xl font-extrabold">
-            Operations, Vetting & Moderation
-          </h1>
-          <p className="text-slate-300 text-sm mt-1">
-            Manually verify pros (auto-purging Gov IDs), manage user credits/refunds, and moderate
-            leads & local deals.
-          </p>
-        </div>
-        {overview && (
-          <div className="bg-slate-800 border border-slate-700 rounded-2xl px-5 py-3 text-right">
-            <div className="text-[11px] uppercase font-bold text-slate-400">
-              Pending Manual Vetting
-            </div>
-            <div className="font-display text-2xl font-extrabold text-amber-400">
-              {overview.pendingVetting} Pros
-            </div>
-          </div>
-        )}
-      </div>
+  const navGroups: Array<{
+    title: string;
+    items: Array<{
+      id: typeof tab;
+      label: string;
+      badge?: string | number;
+      icon: React.ComponentType<{ className?: string }>;
+    }>;
+  }> = [
+    {
+      title: 'Executive',
+      items: [
+        { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+        ...(user?.isMainAdmin
+          ? [{ id: 'owner_financials' as const, label: 'Owner Financials ($)', badge: 'OWNER', icon: DollarSign }]
+          : []),
+        { id: 'roadmap', label: 'Dev Roadmap ($)', icon: ListChecks },
+      ],
+    },
+    {
+      title: 'Operations & Trust',
+      items: [
+        { id: 'vetting', label: 'Pro Vetting', badge: overview?.pendingVetting ?? 0, icon: ShieldCheck },
+        { id: 'users', label: 'Users & Credits', badge: users.length, icon: Users },
+        { id: 'requests', label: 'Leads Moderation', badge: requests.length, icon: FileCheck2 },
+        { id: 'deals', label: 'Local Deals', badge: deals.length, icon: Tag },
+        { id: 'remediation', label: 'Remediation', icon: LifeBuoy },
+      ],
+    },
+    {
+      title: 'Growth & Controls',
+      items: [
+        { id: 'contitiser', label: 'Contitiser Ads', icon: Megaphone },
+        { id: 'crm', label: 'Sales CRM', icon: Target },
+        { id: 'catalog', label: 'Categories & Services', icon: FolderKanban },
+        { id: 'features', label: 'Features (On/Off)', icon: Power },
+        { id: 'security', label: 'Security & Backups', icon: ShieldAlert },
+      ],
+    },
+  ];
 
-      {banner && (
-        <div className="mb-6 p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-medium">
-          {banner}
-        </div>
+  const activeLabel =
+    navGroups.flatMap((g) => g.items).find((i) => i.id === tab)?.label || 'Overview';
+
+  return (
+    <div className="min-h-screen w-full flex bg-slate-100">
+      {/* Mobile Sidebar Backdrop */}
+      {sidebarOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-slate-950/60 lg:hidden"
+          onClick={() => setSidebarOpen(false)}
+        />
       )}
 
-      {/* Admin Tabs */}
-      <div className="flex items-center gap-2 border-b border-slate-200 mb-6 overflow-x-auto">
-        {[
-          { id: 'overview', label: 'Overview' },
-          ...(user?.isMainAdmin ? [{ id: 'owner_financials', label: 'Owner Financials ($)' }] : []),
-          { id: 'vetting', label: `Pro Vetting (${overview?.pendingVetting ?? 0} Pending)` },
-          { id: 'users', label: `Users & Credits (${users.length})` },
-          { id: 'requests', label: `Leads Moderation (${requests.length})` },
-          { id: 'deals', label: `Local Deals (${deals.length})` },
-          { id: 'remediation', label: 'Remediation' },
-          { id: 'catalog', label: 'Categories & Services' },
-          { id: 'contitiser', label: 'Contitiser Ads' },
-          { id: 'crm', label: 'Sales CRM' },
-          { id: 'features', label: 'Features (On/Off)' },
-          { id: 'roadmap', label: 'Dev Roadmap ($)' },
-          { id: 'security', label: 'Security & Backups' },
-        ].map((t) => (
+      {/* Full-Height Left Sidebar */}
+      <aside
+        className={`fixed lg:sticky top-0 left-0 z-50 h-screen w-68 shrink-0 bg-slate-950 text-slate-200 flex flex-col border-r border-slate-800 transition-transform lg:translate-x-0 ${
+          sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+        }`}
+      >
+        <div className="p-5 border-b border-slate-800 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center font-display font-extrabold text-lg">
+              C
+            </div>
+            <div>
+              <div className="font-display font-extrabold text-base text-white leading-tight">
+                ContiList Admin
+              </div>
+              <div className="text-[10px] text-emerald-400 font-semibold truncate max-w-40">
+                {user.email}
+              </div>
+            </div>
+          </div>
           <button
-            key={t.id}
             type="button"
-            onClick={() =>
-              setTab(
-                t.id as
-                  | 'overview'
-                  | 'owner_financials'
-                  | 'vetting'
-                  | 'users'
-                  | 'requests'
-                  | 'deals'
-                  | 'remediation'
-                  | 'catalog'
-                  | 'contitiser'
-                  | 'crm'
-                  | 'features'
-                  | 'roadmap'
-                  | 'security'
-              )
-            }
-            className={`px-4 py-3 text-sm font-semibold border-b-2 whitespace-nowrap cursor-pointer ${
-              tab === t.id
-                ? 'border-blue-600 text-blue-600'
-                : 'border-transparent text-slate-500 hover:text-slate-900'
-            }`}
+            onClick={() => setSidebarOpen(false)}
+            className="lg:hidden p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 cursor-pointer"
           >
-            {t.label}
+            <X className="w-4 h-4" />
           </button>
-        ))}
-      </div>
+        </div>
 
-      {loading ? (
-        <div className="h-48 rounded-3xl bg-slate-200/70 animate-pulse" />
-      ) : (
-        <>
-          {/* OVERVIEW */}
+        <nav className="flex-1 overflow-y-auto p-3.5 space-y-5">
+          {navGroups.map((group) => (
+            <div key={group.title} className="space-y-1">
+              <div className="px-3 text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                {group.title}
+              </div>
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                const active = tab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setTab(item.id);
+                      setSidebarOpen(false);
+                    }}
+                    className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-blue-600 text-white shadow-sm'
+                        : 'text-slate-300 hover:bg-slate-900 hover:text-white'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5 truncate">
+                      <Icon className="w-4 h-4 shrink-0" />
+                      <span className="truncate">{item.label}</span>
+                    </span>
+                    {item.badge !== undefined && (
+                      <span
+                        className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold shrink-0 ${
+                          active
+                            ? 'bg-white/20 text-white'
+                            : item.badge === 'OWNER'
+                            ? 'bg-emerald-500/20 text-emerald-300'
+                            : 'bg-slate-800 text-slate-300'
+                        }`}
+                      >
+                        {item.badge}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
+        </nav>
+
+        <div className="p-3.5 border-t border-slate-800 space-y-2">
+          <Link
+            to="/"
+            className="w-full flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-300 text-xs font-bold transition-colors"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" /> Back to ContiList.com
+          </Link>
+        </div>
+      </aside>
+
+      {/* Full-Width Main Admin Workspace */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200 px-5 sm:px-8 py-4 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(true)}
+              className="lg:hidden p-2 rounded-xl border border-slate-200 text-slate-700 cursor-pointer"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+            <div>
+              <h1 className="font-display text-lg sm:text-xl font-extrabold text-slate-900">
+                {activeLabel}
+              </h1>
+              <p className="text-[11px] text-slate-500 hidden sm:block">
+                ContiList.com Full-Screen Command Center
+              </p>
+            </div>
+          </div>
+
+          {overview && (
+            <div className="flex items-center gap-3">
+              <div className="px-3.5 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-xs font-extrabold text-amber-800">
+                {overview.pendingVetting} Pending Vetting
+              </div>
+              <button
+                type="button"
+                onClick={loadAll}
+                className="px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
+              >
+                Refresh
+              </button>
+            </div>
+          )}
+        </header>
+
+        <div className="p-5 sm:p-8 flex-1 w-full">
+          {banner && (
+            <div className="mb-6 p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-medium">
+              {banner}
+            </div>
+          )}
+
+          {loading ? (
+            <div className="h-48 rounded-3xl bg-slate-200/70 animate-pulse" />
+          ) : (
+            <>
+              {/* OVERVIEW */}
           {tab === 'overview' && overview && (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               {[
@@ -892,8 +1004,10 @@ export function AdminVettingPage() {
               </div>
             </div>
           )}
-        </>
-      )}
+            </>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
