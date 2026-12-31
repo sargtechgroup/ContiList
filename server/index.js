@@ -11,6 +11,32 @@ import { searchLocationsNA, reverseGeocodeNA } from './locations.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 initDb();
 
+const CREDIT_PRICE_USD = 2.5;
+const CREDIT_PACKS = [
+  { id: 'starter', name: 'Starter Pack', credits: 20, priceUsd: 50, popular: false },
+  { id: 'popular', name: 'Standard Pack', credits: 40, priceUsd: 100, popular: true },
+  { id: 'growth', name: 'Growth Pack', credits: 100, priceUsd: 250, popular: false },
+  { id: 'scale', name: 'Agency Pack', credits: 200, priceUsd: 500, popular: false },
+];
+
+function maskName(fullName = '') {
+  const parts = String(fullName).trim().split(/\s+/);
+  if (parts.length <= 1) return parts[0] || 'Customer';
+  return `${parts[0]} ${parts[parts.length - 1][0]}.`;
+}
+
+function maskEmail(email = '') {
+  const [userPart, domain] = String(email).split('@');
+  if (!domain) return '***@***.com';
+  return `${userPart.slice(0, 2)}***@${domain}`;
+}
+
+function maskPhone(phone = '') {
+  const digits = String(phone).replace(/\D/g, '');
+  if (digits.length < 4) return '(***) ***-****';
+  return `(***) ***-${digits.slice(-4)}`;
+}
+
 const app = express();
 app.use(cors());
 app.use(express.json());
@@ -321,11 +347,39 @@ app.put('/api/pros/me', authMiddleware, (req, res) => {
   res.json({ user: getFullUser(req.user.id) });
 });
 
+app.get('/api/pricing/credits', (_req, res) => {
+  res.json({
+    pricePerCreditUsd: CREDIT_PRICE_USD,
+    packs: CREDIT_PACKS,
+  });
+});
+
+app.get('/api/pros/credits/history', authMiddleware, (req, res) => {
+  if (req.user.role !== 'pro') return res.status(403).json({ error: 'Pro account required.' });
+  const pro = db.prepare('SELECT id FROM pro_profiles WHERE user_id = ?').get(req.user.id);
+  if (!pro) return res.status(404).json({ error: 'Pro profile not found.' });
+  const rows = db
+    .prepare('SELECT * FROM credit_transactions WHERE pro_id = ? ORDER BY id DESC LIMIT 30')
+    .all(pro.id);
+  res.json(rows);
+});
+
 app.post('/api/pros/credits/topup', authMiddleware, (req, res) => {
   if (req.user.role !== 'pro') return res.status(403).json({ error: 'Pro account required.' });
-  const amount = Math.min(Math.max(Number(req.body?.amount || 25), 5), 500);
-  db.prepare('UPDATE pro_profiles SET credits = credits + ? WHERE user_id = ?').run(amount, req.user.id);
-  res.json({ user: getFullUser(req.user.id), added: amount });
+  const pro = db.prepare('SELECT id FROM pro_profiles WHERE user_id = ?').get(req.user.id);
+  if (!pro) return res.status(404).json({ error: 'Pro profile not found.' });
+
+  const packId = req.body?.packId;
+  const pack = CREDIT_PACKS.find((p) => p.id === packId);
+  const credits = pack ? pack.credits : Math.min(Math.max(Number(req.body?.amount || 40), 4), 500);
+  const amountUsd = pack ? pack.priceUsd : Number((credits * CREDIT_PRICE_USD).toFixed(2));
+
+  db.prepare('UPDATE pro_profiles SET credits = credits + ? WHERE id = ?').run(credits, pro.id);
+  db.prepare(
+    'INSERT INTO credit_transactions (pro_id, credits_delta, amount_usd, description) VALUES (?, ?, ?, ?)'
+  ).run(pro.id, credits, amountUsd, `Purchased ${pack ? pack.name : `${credits} Credits`} ($${amountUsd.toFixed(2)})`);
+
+  res.json({ user: getFullUser(req.user.id), added: credits, amountUsd });
 });
 
 // --- REVIEWS ---
@@ -509,7 +563,8 @@ app.get('/api/leads', authMiddleware, (req, res) => {
   const { category = '', q = '' } = req.query;
   const rows = db
     .prepare(`
-      SELECT r.*, u.name as customer_name, u.avatar_color as customer_color,
+      SELECT r.*, u.name as customer_name, u.email as customer_email, u.phone as customer_phone,
+             u.avatar_color as customer_color,
              (SELECT COUNT(*) FROM quotes q2 WHERE q2.request_id = r.id) as quotes_count,
              (SELECT id FROM quotes q3 WHERE q3.request_id = r.id AND q3.pro_id = ?) as my_quote_id
       FROM requests r
@@ -519,11 +574,18 @@ app.get('/api/leads', authMiddleware, (req, res) => {
     `)
     .all(pro.id);
 
-  let leads = rows.map((r) => ({
-    ...r,
-    answers: parseJsonSafe(r.answers_json, {}),
-    already_quoted: Boolean(r.my_quote_id),
-  }));
+  let leads = rows.map((r) => {
+    const unlocked = Boolean(r.my_quote_id);
+    return {
+      ...r,
+      answers: parseJsonSafe(r.answers_json, {}),
+      already_quoted: unlocked,
+      credit_cost_usd: Number((r.credit_cost * CREDIT_PRICE_USD).toFixed(2)),
+      customer_name: unlocked ? r.customer_name : maskName(r.customer_name),
+      customer_email: unlocked ? r.customer_email : maskEmail(r.customer_email),
+      customer_phone: unlocked ? (r.customer_phone || 'Provided in chat') : maskPhone(r.customer_phone),
+    };
+  });
 
   if (category && category !== 'all') {
     leads = leads.filter((l) => l.category_slug === category);
@@ -562,6 +624,14 @@ app.post('/api/quotes', authMiddleware, (req, res) => {
   }
 
   db.prepare('UPDATE pro_profiles SET credits = credits - ? WHERE id = ?').run(request.credit_cost, pro.id);
+  db.prepare(
+    'INSERT INTO credit_transactions (pro_id, credits_delta, amount_usd, description) VALUES (?, ?, ?, ?)'
+  ).run(
+    pro.id,
+    -request.credit_cost,
+    Number((request.credit_cost * CREDIT_PRICE_USD).toFixed(2)),
+    `Unlocked & quoted lead: ${request.title}`
+  );
 
   const qRes = db
     .prepare('INSERT INTO quotes (request_id, pro_id, price_estimate, message, status) VALUES (?, ?, ?, ?, ?)')

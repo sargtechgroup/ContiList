@@ -115,6 +115,15 @@ export function initDb() {
       service_name TEXT DEFAULT '',
       created_at TEXT DEFAULT (datetime('now'))
     );
+
+    CREATE TABLE IF NOT EXISTS credit_transactions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      pro_id INTEGER NOT NULL REFERENCES pro_profiles(id) ON DELETE CASCADE,
+      credits_delta INTEGER NOT NULL,
+      amount_usd REAL NOT NULL DEFAULT 0,
+      description TEXT NOT NULL,
+      created_at TEXT DEFAULT (datetime('now'))
+    );
   `);
 
   const count = db.prepare('SELECT COUNT(*) as c FROM categories').get().c;

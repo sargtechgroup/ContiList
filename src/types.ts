@@ -111,10 +111,30 @@ export interface ServiceRequest {
   quotes?: Quote[];
   // Lead fields
   customer_name?: string;
+  customer_email?: string;
+  customer_phone?: string;
   customer_color?: string;
+  credit_cost_usd?: number;
   quotes_count?: number;
   already_quoted?: boolean;
   my_quote_id?: number | null;
+}
+
+export interface CreditPack {
+  id: string;
+  name: string;
+  credits: number;
+  priceUsd: number;
+  popular: boolean;
+}
+
+export interface CreditTransaction {
+  id: number;
+  pro_id: number;
+  credits_delta: number;
+  amount_usd: number;
+  description: string;
+  created_at: string;
 }
 
 export interface Review {
