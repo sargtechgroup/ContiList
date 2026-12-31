@@ -231,3 +231,35 @@ export async function reverseGeocodeNA(lat, lon) {
     return null;
   }
 }
+
+export async function detectLocationByIp(ip = '') {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 2500);
+  try {
+    const cleanIp = String(ip || '').split(',')[0].trim().replace(/^::ffff:/, '');
+    const isLocal =
+      !cleanIp ||
+      cleanIp === '127.0.0.1' ||
+      cleanIp === '::1' ||
+      cleanIp.startsWith('192.168.') ||
+      cleanIp.startsWith('10.');
+    const url = isLocal
+      ? 'https://ipwho.is/'
+      : `https://ipwho.is/${encodeURIComponent(cleanIp)}`;
+    const res = await fetch(url, { signal: controller.signal });
+    clearTimeout(timer);
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (!data || data.success === false) return null;
+    const cc = String(data.country_code || '').toUpperCase();
+    if (cc !== 'US' && cc !== 'CA') return null;
+    const city = data.city || '';
+    const region = data.region_code || STATE_ABBR[data.region] || data.region || '';
+    const countryLabel = cc === 'CA' ? 'Canada' : 'USA';
+    const label = [city, region, countryLabel].filter(Boolean).join(', ');
+    return { city, region, country: cc, label };
+  } catch {
+    clearTimeout(timer);
+    return null;
+  }
+}

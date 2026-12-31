@@ -12,21 +12,71 @@ import {
   Users,
 } from 'lucide-react';
 import { api } from '../lib/api';
+import { useAuth } from '../context/AuthContext';
 import type { Category, ProProfile, Review, ServiceItem } from '../types';
 import { CategoryIcon } from '../components/CategoryIcon';
 import { ProCard } from '../components/ProCard';
 import { LocationAutocomplete } from '../components/LocationAutocomplete';
 
+const AREA_STORAGE_KEY = 'contilist_user_area';
+
+function extractAreaName(locationStr: string): string {
+  const raw = String(locationStr || '').trim();
+  if (!raw) return 'local';
+  const parts = raw
+    .split(',')
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (parts.length === 0) return 'local';
+  // If first part looks like a street address (starts with digits), use the second part (city)
+  if (/^\d+\s+/.test(parts[0]) && parts.length >= 2) {
+    return parts[1].replace(/\b[A-Z]{2}\b.*$/, '').trim() || 'local';
+  }
+  // Strip trailing postal/ZIP if someone typed "Toronto M5V" or "Austin 78701"
+  const city = parts[0].replace(/\s+\d{5}(-\d{4})?$/, '').replace(/\s+[A-Z]\d[A-Z](\s?\d[A-Z]\d)?$/i, '').trim();
+  return city || 'local';
+}
+
 export function HomePage() {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [serviceQuery, setServiceQuery] = useState('');
-  const [locationQuery, setLocationQuery] = useState('Austin, TX');
+  const [locationQuery, setLocationQuery] = useState(
+    () => localStorage.getItem(AREA_STORAGE_KEY) || ''
+  );
   const [showSuggestions, setShowSuggestions] = useState(false);
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [services, setServices] = useState<ServiceItem[]>([]);
   const [topPros, setTopPros] = useState<ProProfile[]>([]);
   const [reviews, setReviews] = useState<Review[]>([]);
+
+  // Auto-detect visitor area (from signed-in profile, saved choice, or IP lookup)
+  useEffect(() => {
+    if (locationQuery) return;
+    if (user?.location) {
+      setLocationQuery(user.location);
+      return;
+    }
+    api<{ city?: string; label?: string } | null>('/api/locations/detect')
+      .then((loc) => {
+        if (loc?.label) {
+          setLocationQuery(loc.label);
+        }
+      })
+      .catch(() => {});
+  }, [user?.location]);
+
+  const handleLocationChange = (val: string) => {
+    setLocationQuery(val);
+    if (val.trim()) {
+      localStorage.setItem(AREA_STORAGE_KEY, val.trim());
+    } else {
+      localStorage.removeItem(AREA_STORAGE_KEY);
+    }
+  };
+
+  const areaName = extractAreaName(locationQuery);
 
   useEffect(() => {
     Promise.all([
@@ -84,12 +134,13 @@ export function HomePage() {
             </div>
 
             <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-slate-900 leading-[1.08] mb-5">
-              Find the perfect local pro for{' '}
-              <span className="text-blue-600">any project</span>
+              Find the perfect{' '}
+              <span className="text-blue-600">{areaName}</span> pro for any project
             </h1>
 
             <p className="text-base sm:text-lg text-slate-600 mb-9 max-w-2xl mx-auto leading-relaxed">
-              Tell ContiList what you need, compare transparent quotes from top-rated pros near you, and hire with total confidence.
+              Tell ContiList what you need, compare transparent quotes from top-rated{' '}
+              {areaName === 'local' ? 'local' : areaName} pros, and hire with total confidence.
             </p>
 
             {/* Dual Search Box */}
@@ -150,7 +201,7 @@ export function HomePage() {
               <div className="sm:w-64">
                 <LocationAutocomplete
                   value={locationQuery}
-                  onChange={setLocationQuery}
+                  onChange={handleLocationChange}
                   variant="hero"
                   placeholder="Address, city, ZIP / postal"
                 />

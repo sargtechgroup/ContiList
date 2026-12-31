@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
 import { db, initDb } from './db.js';
 import { signToken, authMiddleware, optionalAuth } from './auth.js';
-import { searchLocationsNA, reverseGeocodeNA } from './locations.js';
+import { searchLocationsNA, reverseGeocodeNA, detectLocationByIp } from './locations.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 initDb();
@@ -108,6 +108,12 @@ app.get('/api/locations/reverse', async (req, res) => {
   if (!lat || !lon) return res.status(400).json({ error: 'lat and lon are required' });
   const result = await reverseGeocodeNA(lat, lon);
   res.json(result);
+});
+
+app.get('/api/locations/detect', async (req, res) => {
+  const forwarded = req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '';
+  const detected = await detectLocationByIp(String(forwarded));
+  res.json(detected);
 });
 
 app.get('/api/stats', (_req, res) => {
