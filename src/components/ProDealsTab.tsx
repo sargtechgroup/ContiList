@@ -79,7 +79,7 @@ export function ProDealsTab({
             Promote a Local Deal / Coupon
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Advertise special offers on our Groupon-style{' '}
+            Advertise special offers on the ContiList{' '}
             <Link to="/deals" className="text-blue-600 font-semibold underline">
               Local Deals
             </Link>{' '}
