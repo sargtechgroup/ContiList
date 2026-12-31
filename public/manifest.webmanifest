@@ -1,0 +1,18 @@
+{
+  "name": "ContiList — Local Pros & Deals",
+  "short_name": "ContiList",
+  "description": "Find trusted local professionals, compare free quotes, and claim exclusive local deals across Canada & the USA.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#2563eb",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/app-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

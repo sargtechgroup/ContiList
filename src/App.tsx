@@ -2,6 +2,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
+import { MobileBottomNav } from './components/MobileBottomNav';
 import { HomePage } from './pages/HomePage';
 import { RequestQuotePage } from './pages/RequestQuotePage';
 import { ProProfilePage } from './pages/ProProfilePage';
@@ -17,7 +18,7 @@ export function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
-        <div className="min-h-screen flex flex-col bg-slate-50">
+        <div className="min-h-screen flex flex-col bg-slate-50 pb-20 md:pb-0">
           <Navbar />
           <main className="flex-1">
             <Routes>
@@ -40,6 +41,7 @@ export function App() {
             </Routes>
           </main>
           <Footer />
+          <MobileBottomNav />
         </div>
       </BrowserRouter>
     </AuthProvider>
