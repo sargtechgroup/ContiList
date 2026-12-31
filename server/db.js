@@ -94,6 +94,7 @@ export function initDb() {
       status TEXT NOT NULL DEFAULT 'sent' CHECK(status IN ('sent', 'accepted', 'declined')),
       decline_reason TEXT DEFAULT '',
       counter_price TEXT DEFAULT '',
+      final_amount REAL,
       created_at TEXT DEFAULT (datetime('now')),
       UNIQUE(request_id, pro_id)
     );
@@ -163,6 +164,9 @@ export function initDb() {
   }
   if (!quoteCols.includes('counter_price')) {
     db.exec("ALTER TABLE quotes ADD COLUMN counter_price TEXT DEFAULT ''");
+  }
+  if (!quoteCols.includes('final_amount')) {
+    db.exec('ALTER TABLE quotes ADD COLUMN final_amount REAL');
   }
 }
 

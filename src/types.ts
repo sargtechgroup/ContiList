@@ -159,6 +159,64 @@ export interface CreditTransaction {
   created_at: string;
 }
 
+export interface ProFinancialLedgerItem {
+  id: number;
+  request_id: number;
+  created_at: string;
+  request_title: string;
+  service_name: string;
+  request_location: string;
+  customer_name: string;
+  status: 'sent' | 'accepted' | 'declined';
+  request_status: string;
+  price_estimate: string;
+  parsed_amount: number;
+  final_amount: number | null;
+  credit_cost: number;
+  lead_cost_usd: number;
+  net_profit_usd: number;
+  decline_reason: string;
+  counter_price: string;
+}
+
+export interface ProFinancialMonthly {
+  month: string;
+  acceptedCount: number;
+  declinedCount: number;
+  pendingCount: number;
+  revenue: number;
+  declinedValue: number;
+  leadSpend: number;
+  netProfit: number;
+}
+
+export interface ProFinancialsResponse {
+  summary: {
+    acceptedRevenue: number;
+    completedRevenue: number;
+    inProgressRevenue: number;
+    pendingValue: number;
+    declinedValue: number;
+    acceptedCount: number;
+    pendingCount: number;
+    declinedCount: number;
+    totalQuotes: number;
+    winRatePct: number;
+    totalLeadSpendUsd: number;
+    totalCreditsUsed: number;
+    totalCreditsPurchasedUsd: number;
+    currentCredits: number;
+    currentCreditsValueUsd: number;
+    netProfitUsd: number;
+    avgJobValue: number;
+    costPerHire: number;
+    roiMultiple: number;
+    pricePerCreditUsd: number;
+  };
+  monthly: ProFinancialMonthly[];
+  ledger: ProFinancialLedgerItem[];
+}
+
 export interface Review {
   id: number;
   pro_id: number;

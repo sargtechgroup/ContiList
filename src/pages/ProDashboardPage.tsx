@@ -25,16 +25,26 @@ import {
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
-import type { CreditPack, CreditTransaction, ProPhoto, Quote, ServiceRequest, User } from '../types';
+import type {
+  CreditPack,
+  CreditTransaction,
+  ProFinancialsResponse,
+  ProPhoto,
+  Quote,
+  ServiceRequest,
+  User,
+} from '../types';
 import { LocationAutocomplete } from '../components/LocationAutocomplete';
+import { ProFinancialsTab } from '../components/ProFinancialsTab';
 
 const CREDIT_PRICE_USD = 2.5;
 
 export function ProDashboardPage() {
   const { user, demoLogin, refreshUser } = useAuth();
-  const [tab, setTab] = useState<'leads' | 'quotes' | 'photos' | 'billing' | 'profile'>('leads');
+  const [tab, setTab] = useState<'leads' | 'quotes' | 'financials' | 'photos' | 'billing' | 'profile'>('leads');
   const [leads, setLeads] = useState<ServiceRequest[]>([]);
   const [myQuotes, setMyQuotes] = useState<Quote[]>([]);
+  const [financials, setFinancials] = useState<ProFinancialsResponse | null>(null);
   const [photos, setPhotos] = useState<ProPhoto[]>([]);
   const [packs, setPacks] = useState<CreditPack[]>([]);
   const [transactions, setTransactions] = useState<CreditTransaction[]>([]);
@@ -86,13 +96,15 @@ export function ProDashboardPage() {
       api<{ pricePerCreditUsd: number; packs: CreditPack[] }>('/api/pricing/credits'),
       api<CreditTransaction[]>('/api/pros/credits/history'),
       api<ProPhoto[]>('/api/pros/me/photos'),
+      api<ProFinancialsResponse>('/api/pros/me/financials'),
     ])
-      .then(([l, q, pricing, txns, myPhotos]) => {
+      .then(([l, q, pricing, txns, myPhotos, fin]) => {
         setLeads(l);
         setMyQuotes(q);
         setPacks(pricing.packs);
         setTransactions(txns);
         setPhotos(myPhotos);
+        setFinancials(fin);
       })
       .catch(() => {})
       .finally(() => setLoading(false));
@@ -345,6 +357,7 @@ export function ProDashboardPage() {
         {[
           { id: 'leads', label: `Available Leads (${leads.length})` },
           { id: 'quotes', label: `My Sent Quotes (${myQuotes.length})` },
+          { id: 'financials', label: 'Financials & ROI' },
           { id: 'photos', label: `Photo Book (${photos.length})` },
           { id: 'billing', label: 'Credits & Pricing ($2.50/cr)' },
           { id: 'profile', label: 'Edit Business Profile' },
@@ -352,7 +365,9 @@ export function ProDashboardPage() {
           <button
             key={t.id}
             type="button"
-            onClick={() => setTab(t.id as 'leads' | 'quotes' | 'photos' | 'billing' | 'profile')}
+            onClick={() =>
+              setTab(t.id as 'leads' | 'quotes' | 'financials' | 'photos' | 'billing' | 'profile')
+            }
             className={`px-4 py-3 text-sm font-semibold border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
               tab === t.id
                 ? 'border-blue-600 text-blue-600'
@@ -613,6 +628,15 @@ export function ProDashboardPage() {
             ))
           )}
         </div>
+      )}
+
+      {/* FINANCIALS & ROI TAB */}
+      {tab === 'financials' && (
+        <ProFinancialsTab
+          financials={financials}
+          businessName={pro?.business_name || user.name}
+          onReload={loadData}
+        />
       )}
 
       {/* PHOTO BOOK TAB */}

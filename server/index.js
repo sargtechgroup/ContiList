@@ -395,6 +395,170 @@ app.post('/api/pros/me/photos', authMiddleware, (req, res) => {
   res.status(201).json(created);
 });
 
+// --- PRO FINANCIALS & ROI ---
+function parseDollarAmount(str = '') {
+  const s = String(str || '').replace(/,/g, '');
+  const match = s.match(/\$?\s*(\d+(?:\.\d{1,2})?)/);
+  return match ? Number(match[1]) : 0;
+}
+
+app.get('/api/pros/me/financials', authMiddleware, (req, res) => {
+  if (req.user.role !== 'pro') return res.status(403).json({ error: 'Pro account required.' });
+  const pro = db.prepare('SELECT * FROM pro_profiles WHERE user_id = ?').get(req.user.id);
+  if (!pro) return res.status(404).json({ error: 'Pro profile not found.' });
+
+  const quotes = db
+    .prepare(`
+      SELECT q.*, r.title as request_title, r.service_name, r.location as request_location,
+             r.credit_cost, r.status as request_status, u.name as customer_name
+      FROM quotes q
+      JOIN requests r ON r.id = q.request_id
+      JOIN users u ON u.id = r.customer_id
+      WHERE q.pro_id = ?
+      ORDER BY q.created_at DESC, q.id DESC
+    `)
+    .all(pro.id);
+
+  const txns = db
+    .prepare('SELECT * FROM credit_transactions WHERE pro_id = ? ORDER BY id DESC')
+    .all(pro.id);
+
+  let acceptedRevenue = 0;
+  let completedRevenue = 0;
+  let inProgressRevenue = 0;
+  let pendingValue = 0;
+  let declinedValue = 0;
+  let acceptedCount = 0;
+  let pendingCount = 0;
+  let declinedCount = 0;
+  let totalLeadSpendUsd = 0;
+  let totalCreditsUsed = 0;
+
+  const monthlyMap = new Map();
+
+  const ledger = quotes.map((q) => {
+    const estimated = parseDollarAmount(q.price_estimate);
+    const amount = q.final_amount !== null && q.final_amount !== undefined ? Number(q.final_amount) : estimated;
+    const leadCostUsd = Number(((q.credit_cost || 5) * CREDIT_PRICE_USD).toFixed(2));
+    totalLeadSpendUsd += leadCostUsd;
+    totalCreditsUsed += q.credit_cost || 5;
+
+    const monthKey = String(q.created_at || new Date().toISOString()).slice(0, 7);
+    if (!monthlyMap.has(monthKey)) {
+      monthlyMap.set(monthKey, {
+        month: monthKey,
+        acceptedCount: 0,
+        declinedCount: 0,
+        pendingCount: 0,
+        revenue: 0,
+        declinedValue: 0,
+        leadSpend: 0,
+        netProfit: 0,
+      });
+    }
+    const m = monthlyMap.get(monthKey);
+    m.leadSpend = Number((m.leadSpend + leadCostUsd).toFixed(2));
+
+    let netProfit = -leadCostUsd;
+    if (q.status === 'accepted') {
+      acceptedCount += 1;
+      acceptedRevenue += amount;
+      if (q.request_status === 'completed') completedRevenue += amount;
+      else inProgressRevenue += amount;
+      netProfit = Number((amount - leadCostUsd).toFixed(2));
+      m.acceptedCount += 1;
+      m.revenue = Number((m.revenue + amount).toFixed(2));
+    } else if (q.status === 'declined') {
+      declinedCount += 1;
+      declinedValue += amount;
+      m.declinedCount += 1;
+      m.declinedValue = Number((m.declinedValue + amount).toFixed(2));
+    } else {
+      pendingCount += 1;
+      pendingValue += amount;
+      m.pendingCount += 1;
+    }
+
+    m.netProfit = Number((m.revenue - m.leadSpend).toFixed(2));
+
+    return {
+      id: q.id,
+      request_id: q.request_id,
+      created_at: q.created_at,
+      request_title: q.request_title,
+      service_name: q.service_name,
+      request_location: q.request_location,
+      customer_name: q.customer_name,
+      status: q.status,
+      request_status: q.request_status,
+      price_estimate: q.price_estimate,
+      parsed_amount: amount,
+      final_amount: q.final_amount,
+      credit_cost: q.credit_cost || 5,
+      lead_cost_usd: leadCostUsd,
+      net_profit_usd: netProfit,
+      decline_reason: q.decline_reason || '',
+      counter_price: q.counter_price || '',
+    };
+  });
+
+  const totalCreditsPurchasedUsd = txns
+    .filter((t) => t.credits_delta > 0)
+    .reduce((sum, t) => sum + Number(t.amount_usd || 0), 0);
+
+  const netProfitUsd = Number((acceptedRevenue - totalLeadSpendUsd).toFixed(2));
+  const decidedCount = acceptedCount + declinedCount;
+  const winRatePct = decidedCount > 0 ? Math.round((acceptedCount / decidedCount) * 100) : 0;
+  const avgJobValue = acceptedCount > 0 ? Number((acceptedRevenue / acceptedCount).toFixed(2)) : 0;
+  const costPerHire = acceptedCount > 0 ? Number((totalLeadSpendUsd / acceptedCount).toFixed(2)) : 0;
+  const roiMultiple = totalLeadSpendUsd > 0 ? Number((acceptedRevenue / totalLeadSpendUsd).toFixed(1)) : 0;
+
+  res.json({
+    summary: {
+      acceptedRevenue: Number(acceptedRevenue.toFixed(2)),
+      completedRevenue: Number(completedRevenue.toFixed(2)),
+      inProgressRevenue: Number(inProgressRevenue.toFixed(2)),
+      pendingValue: Number(pendingValue.toFixed(2)),
+      declinedValue: Number(declinedValue.toFixed(2)),
+      acceptedCount,
+      pendingCount,
+      declinedCount,
+      totalQuotes: quotes.length,
+      winRatePct,
+      totalLeadSpendUsd: Number(totalLeadSpendUsd.toFixed(2)),
+      totalCreditsUsed,
+      totalCreditsPurchasedUsd: Number(totalCreditsPurchasedUsd.toFixed(2)),
+      currentCredits: pro.credits,
+      currentCreditsValueUsd: Number((pro.credits * CREDIT_PRICE_USD).toFixed(2)),
+      netProfitUsd,
+      avgJobValue,
+      costPerHire,
+      roiMultiple,
+      pricePerCreditUsd: CREDIT_PRICE_USD,
+    },
+    monthly: Array.from(monthlyMap.values()).sort((a, b) => b.month.localeCompare(a.month)),
+    ledger,
+  });
+});
+
+app.patch('/api/quotes/:id/amount', authMiddleware, (req, res) => {
+  if (req.user.role !== 'pro') return res.status(403).json({ error: 'Pro account required.' });
+  const pro = db.prepare('SELECT id FROM pro_profiles WHERE user_id = ?').get(req.user.id);
+  if (!pro) return res.status(404).json({ error: 'Pro profile not found.' });
+
+  const quoteId = Number(req.params.id);
+  const amount = Number(req.body?.final_amount);
+  if (Number.isNaN(amount) || amount < 0) {
+    return res.status(400).json({ error: 'Please enter a valid dollar amount.' });
+  }
+
+  const quote = db.prepare('SELECT id FROM quotes WHERE id = ? AND pro_id = ?').get(quoteId, pro.id);
+  if (!quote) return res.status(404).json({ error: 'Quote not found.' });
+
+  db.prepare('UPDATE quotes SET final_amount = ? WHERE id = ?').run(amount, quoteId);
+  res.json({ ok: true, final_amount: amount });
+});
+
 app.delete('/api/pros/me/photos/:photoId', authMiddleware, (req, res) => {
   if (req.user.role !== 'pro') return res.status(403).json({ error: 'Pro account required.' });
   const pro = db.prepare('SELECT id FROM pro_profiles WHERE user_id = ?').get(req.user.id);
