@@ -1319,6 +1319,55 @@ app.get('/api/contitiser/live', (_req, res) => {
     ...featuredDeals,
   ];
 
+  // Auto-include active feature-flag spotlights so new ContiList modules advertise themselves automatically
+  const activeFlags = new Set(
+    db.prepare('SELECT key FROM feature_flags WHERE enabled = 1').all().map((r) => r.key)
+  );
+  if (activeFlags.has('instant_book')) {
+    items.push({
+      id: 'auto-instant-book',
+      goal: 'instant_book',
+      badge: 'INSTANT FLAT-RATE BOOKING',
+      headline: 'Book a $129 Furnace Tune-Up or $99 Mobile Oil Change in 30 Seconds',
+      ad_copy: 'Skip waiting for quotes — lock in transparent flat-rate pricing and ContiList dispatches a vetted local pro.',
+      cta_text: 'Instant Book Now',
+      cta_url: '/instant-book',
+    });
+  }
+  if (activeFlags.has('contilist_care')) {
+    items.push({
+      id: 'auto-care',
+      goal: 'contilist_care',
+      badge: 'CONTILIST CARE • $0 ESCROW FEES',
+      headline: 'Save $100+ on Your Next Project with ContiList Care ($19/mo)',
+      ad_copy: 'Waived 2% Escrow Protection fees on big jobs + priority emergency plumbing, HVAC & locksmith dispatch.',
+      cta_text: 'View Care Plans',
+      cta_url: '/care',
+    });
+  }
+  if (activeFlags.has('homefax_reports')) {
+    items.push({
+      id: 'auto-homefax',
+      goal: 'homefax',
+      badge: 'VERIFIED SERVICE LEDGER',
+      headline: 'Buying a Home or Used Car? Check ContiList HomeFax & AutoFax ($29)',
+      ad_copy: 'Look up verified local furnace, roof, plumbing & auto maintenance history before you buy or sell.',
+      cta_text: 'Lookup HomeFax',
+      cta_url: '/homefax',
+    });
+  }
+  if (activeFlags.has('city_partner')) {
+    items.push({
+      id: 'auto-city-partner',
+      goal: 'city_partner',
+      badge: '25% REVENUE SHARE',
+      headline: 'Launch ContiList in Your City & Earn 25% of Local Pro Spend',
+      ad_copy: 'Onboard local trade & auto businesses using your tracked partner link while ContiList runs the tech & billing.',
+      cta_text: 'Open Partner Dashboard',
+      cta_url: '/city-partner',
+    });
+  }
+
   // Always include a default high-converting ContiList promo if no campaigns yet
   if (items.length === 0) {
     items.push(
@@ -1503,6 +1552,31 @@ app.post('/api/admin/contitiser/generate', adminMiddleware, (req, res) => {
     adCopy = `Claim free instant discount vouchers from manually vetted ${serviceName.toLowerCase()} pros serving ${cleanCity}.`;
     ctaText = 'Browse Local Deals';
     ctaUrl = '/deals';
+  } else if (goal === 'instant_book') {
+    headline = `Instant Flat-Rate ${serviceName} in ${cleanCity} — Book in 30 Seconds`;
+    adCopy = `Lock in upfront flat-rate pricing (from $99) with instant dispatch to a manually vetted ${cleanCity} pro.`;
+    ctaText = 'Instant Book Now';
+    ctaUrl = '/instant-book';
+  } else if (goal === 'contilist_care') {
+    headline = `${cleanCity} Homeowners: $0 Escrow Fees with ContiList Care ($19/mo)`;
+    adCopy = `Protect your big home & auto deposits with 0% escrow fees plus priority emergency dispatch in ${cleanCity}.`;
+    ctaText = 'Explore ContiList Care';
+    ctaUrl = '/care';
+  } else if (goal === 'property_fleet') {
+    headline = `${cleanCity} Property Managers & Auto Fleets: Dispatch Trades 100% Free`;
+    adCopy = `Manage 20–500 rental units or commercial fleet vehicles from one free ContiList portal and compare up to 5 vetted local quotes.`;
+    ctaText = 'Open B2B Portals';
+    ctaUrl = '/partners';
+  } else if (goal === 'city_partner') {
+    headline = `Become the ContiList City Partner for ${cleanCity} (25% Revenue Share)`;
+    adCopy = `Onboard local trade & auto pros in ${cleanCity} and earn 25% recurring commission on their credit & membership spend.`;
+    ctaText = 'Claim Your City';
+    ctaUrl = '/city-partner';
+  } else if (goal === 'homefax') {
+    headline = `Verified ${cleanCity} Home & Vehicle Service History — ContiList HomeFax`;
+    adCopy = `Before buying or selling in ${cleanCity}, pull an official ContiList HomeFax / AutoFax verified repair report ($29).`;
+    ctaText = 'Check HomeFax';
+    ctaUrl = '/homefax';
   } else {
     headline = `Need ${serviceName} in ${cleanCity}? Compare Up to 5 Free Quotes`;
     adCopy = `Post your project details & photos in 60 seconds. Typical ${cleanCity} range: ${avgPrice}. Zero obligation to hire.`;

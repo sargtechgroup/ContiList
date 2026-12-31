@@ -63,7 +63,7 @@ export function AdminContitiserTab() {
   const [campaigns, setCampaigns] = useState<ContitiserCampaign[]>([]);
   const [sponsorships, setSponsorships] = useState<ContitiserSponsorship[]>([]);
   const [reminderMsg, setReminderMsg] = useState('');
-  const [goal, setGoal] = useState<'get_customers' | 'recruit_pros' | 'promote_deals'>('get_customers');
+  const [goal, setGoal] = useState<string>('get_customers');
   const [serviceSlug, setServiceSlug] = useState('plumbing');
   const [city, setCity] = useState('Toronto, ON');
   const [generating, setGenerating] = useState(false);
@@ -172,14 +172,17 @@ export function AdminContitiserTab() {
             </label>
             <select
               value={goal}
-              onChange={(e) =>
-                setGoal(e.target.value as 'get_customers' | 'recruit_pros' | 'promote_deals')
-              }
+              onChange={(e) => setGoal(e.target.value)}
               className="w-full px-3.5 py-2.5 rounded-xl bg-white text-slate-900 text-sm font-medium"
             >
               <option value="get_customers">Get Customer Quote Requests</option>
               <option value="recruit_pros">Recruit Local Pros (50 Free Credits)</option>
-              <option value="promote_deals">Promote Local Deals & Vouchers</option>
+              <option value="promote_deals">Promote Local Deals &amp; Vouchers</option>
+              <option value="instant_book">Promote Instant Book (Fixed Price)</option>
+              <option value="contilist_care">Promote ContiList Care ($0 Escrow)</option>
+              <option value="property_fleet">Recruit Property Managers &amp; Auto Fleets</option>
+              <option value="city_partner">Recruit City Partners (25% Rev-Share)</option>
+              <option value="homefax">Promote HomeFax &amp; AutoFax Reports ($29)</option>
             </select>
           </div>
 

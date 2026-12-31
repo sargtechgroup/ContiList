@@ -17,6 +17,7 @@ import type { Category, Review, ServiceItem } from '../types';
 import { CategoryIcon } from '../components/CategoryIcon';
 import { LocationAutocomplete } from '../components/LocationAutocomplete';
 import { ContitiserBox } from '../components/ContitiserBox';
+import { HomeFeatureSpotlight } from '../components/HomeFeatureSpotlight';
 
 const AREA_STORAGE_KEY = 'contilist_user_area';
 
@@ -258,6 +259,9 @@ export function HomePage() {
 
       {/* Contitiser Automatic Advertising Box */}
       <ContitiserBox />
+
+      {/* Feature-Flag-Aware New Features Spotlight */}
+      <HomeFeatureSpotlight />
 
       {/* Browse Categories */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
