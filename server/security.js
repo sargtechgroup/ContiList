@@ -109,6 +109,35 @@ export function detectContactLeak(text = '') {
   return null;
 }
 
+// Strip exact street numbers/names and postal/ZIP codes so only City, Province/State, Country is shown publicly
+export function maskLocationToCity(locationStr = '') {
+  const raw = String(locationStr || '').trim();
+  if (!raw) return 'Local Area';
+  const parts = raw
+    .split(',')
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (parts.length === 0) return 'Local Area';
+
+  // Drop leading street address segment if it starts with a house/unit number (e.g. "9335 54 Street NW")
+  if (parts.length >= 2 && /^\d+/.test(parts[0])) {
+    parts.shift();
+  }
+
+  // Strip exact postal codes (e.g. "AB T6B 3W2" -> "AB") and US ZIP codes (e.g. "TX 78701" -> "TX")
+  const cleaned = parts
+    .map((p) =>
+      p
+        .replace(/\b[A-Z]\d[A-Z]\s?\d[A-Z]\d\b/gi, '')
+        .replace(/\b\d{5}(?:-\d{4})?\b/g, '')
+        .replace(/\s{2,}/g, ' ')
+        .trim()
+    )
+    .filter(Boolean);
+
+  return cleaned.join(', ') || 'Local Area';
+}
+
 // Verify actual binary magic bytes of uploaded images (blocks disguised HTML/SVG/scripts)
 export function detectImageMagicBytes(buffer) {
   if (!Buffer.isBuffer(buffer) || buffer.length < 12) return null;

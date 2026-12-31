@@ -24,6 +24,7 @@ import {
   recordFailedEmailLogin,
   clearFailedEmailLogin,
   detectContactLeak,
+  maskLocationToCity,
   detectImageMagicBytes,
   sanitizeHttpUrl,
   clampText,
@@ -581,6 +582,7 @@ app.get('/api/pros/:id', (req, res) => {
 
   res.json({
     ...hydratePro(proRow),
+    location: maskLocationToCity(proRow.location),
     reviews,
     photos,
   });
@@ -1054,7 +1056,7 @@ app.get('/api/contitiser/live', (_req, res) => {
       goal: 'deal',
       badge: `${d.discount_badge} LOCAL DEAL`,
       headline: d.title,
-      ad_copy: `${d.description} — Now $${d.deal_price} (was $${d.original_price}) in ${d.location}.`,
+      ad_copy: `${d.description} — Now $${d.deal_price} (was $${d.original_price}) in ${maskLocationToCity(d.location)}.`,
       cta_text: 'Claim Free Voucher',
       cta_url: '/deals',
     }));
@@ -1444,6 +1446,7 @@ app.get('/api/deals', (req, res) => {
 
   let list = rows.map((d) => ({
     ...d,
+    location: maskLocationToCity(d.location),
     featured: Boolean(d.featured),
     pro_verified: Boolean(d.pro_verified),
   }));
@@ -1909,6 +1912,7 @@ app.get('/api/requests/mine', authMiddleware, (req, res) => {
 
     return {
       ...r,
+      location: unlocked ? r.location : maskLocationToCity(r.location),
       answers: parseJsonSafe(r.answers_json, {}),
       quotes,
       photos,
@@ -2012,6 +2016,7 @@ app.get('/api/leads', authMiddleware, (req, res) => {
 
     return {
       ...r,
+      location: unlocked ? r.location : maskLocationToCity(r.location),
       answers: parseJsonSafe(r.answers_json, {}),
       photos,
       already_quoted: unlocked,
