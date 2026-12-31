@@ -33,10 +33,10 @@ export function Footer() {
               For Customers
             </h4>
             <ul className="space-y-2.5 text-sm">
-              <li><Link to="/request" className="hover:text-white transition-colors">Find a Professional</Link></li>
-              <li><Link to="/pros" className="hover:text-white transition-colors">Browse Directory</Link></li>
-              <li><Link to="/pros?category=home-garden" className="hover:text-white transition-colors">Home & Garden</Link></li>
-              <li><Link to="/pros?category=business-marketing" className="hover:text-white transition-colors">Business & Marketing</Link></li>
+              <li><Link to="/request" className="hover:text-white transition-colors">Get Free Quotes</Link></li>
+              <li><Link to="/request?category=home-garden" className="hover:text-white transition-colors">Home & Garden</Link></li>
+              <li><Link to="/request?category=business-marketing" className="hover:text-white transition-colors">Business & Marketing</Link></li>
+              <li><Link to="/request?category=events-entertainment" className="hover:text-white transition-colors">Events & Entertainment</Link></li>
               <li><Link to="/dashboard" className="hover:text-white transition-colors">Manage My Requests</Link></li>
             </ul>
           </div>

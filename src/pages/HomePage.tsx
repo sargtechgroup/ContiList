@@ -13,9 +13,8 @@ import {
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
-import type { Category, ProProfile, Review, ServiceItem } from '../types';
+import type { Category, Review, ServiceItem } from '../types';
 import { CategoryIcon } from '../components/CategoryIcon';
-import { ProCard } from '../components/ProCard';
 import { LocationAutocomplete } from '../components/LocationAutocomplete';
 
 const AREA_STORAGE_KEY = 'contilist_user_area';
@@ -48,7 +47,6 @@ export function HomePage() {
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [services, setServices] = useState<ServiceItem[]>([]);
-  const [topPros, setTopPros] = useState<ProProfile[]>([]);
   const [reviews, setReviews] = useState<Review[]>([]);
 
   // Auto-detect visitor area (from signed-in profile, saved choice, or IP lookup)
@@ -82,14 +80,12 @@ export function HomePage() {
     Promise.all([
       api<Category[]>('/api/categories'),
       api<ServiceItem[]>('/api/services'),
-      api<ProProfile[]>('/api/pros?top=1'),
       api<Review[]>('/api/reviews/recent'),
     ])
-      .then(([cats, svcs, pros, revs]) => {
+      .then(([cats, svcs, revs]) => {
         setCategories(cats);
         setServices(svcs);
-        setTopPros(pros.slice(0, 6));
-        setReviews(revs.slice(0, 3));
+        setReviews(revs.slice(0, 6));
       })
       .catch(() => {});
   }, []);
@@ -271,10 +267,10 @@ export function HomePage() {
             </p>
           </div>
           <Link
-            to="/pros"
+            to={`/request${locationQuery ? `?location=${encodeURIComponent(locationQuery)}` : ''}`}
             className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-600 hover:text-blue-700"
           >
-            Browse all professionals <ArrowRight className="w-4 h-4" />
+            Request a free quote <ArrowRight className="w-4 h-4" />
           </Link>
         </div>
 
@@ -282,7 +278,7 @@ export function HomePage() {
           {categories.map((cat) => (
             <Link
               key={cat.id}
-              to={`/pros?category=${cat.slug}`}
+              to={`/request?category=${cat.slug}${locationQuery ? `&location=${encodeURIComponent(locationQuery)}` : ''}`}
               className="group bg-white rounded-2xl border border-slate-200 overflow-hidden hover:shadow-lg hover:border-blue-200 transition-all flex flex-col"
             >
               <div className="relative h-36 overflow-hidden bg-slate-100">
@@ -372,33 +368,55 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* Top Rated Professionals */}
+      {/* Popular Services Grid (Pure Request-First Funnel) */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-9">
           <div>
             <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-900">
-              Top-rated professionals on ContiList
+              Popular services {areaName === 'local' ? 'near you' : `in ${areaName}`}
             </h2>
             <p className="text-slate-600 text-sm sm:text-base mt-1">
-              Highly reviewed pros known for fast responses and outstanding workmanship.
+              Select a service to answer a few quick questions and receive free quotes from vetted pros.
             </p>
           </div>
           <Link
-            to="/pros"
+            to={`/request${locationQuery ? `?location=${encodeURIComponent(locationQuery)}` : ''}`}
             className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-600 hover:text-blue-700"
           >
-            View full directory <ArrowRight className="w-4 h-4" />
+            See all services <ArrowRight className="w-4 h-4" />
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {topPros.map((pro) => (
-            <ProCard key={pro.id} pro={pro} />
-          ))}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+          {services
+            .filter((s) => s.popular)
+            .slice(0, 9)
+            .map((svc) => (
+              <Link
+                key={svc.id}
+                to={`/request?service=${svc.slug}${locationQuery ? `&location=${encodeURIComponent(locationQuery)}` : ''}`}
+                className="group bg-white rounded-2xl border border-slate-200 p-5 hover:shadow-lg hover:border-blue-300 transition-all flex items-center justify-between gap-4"
+              >
+                <div className="min-w-0">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-blue-600 mb-1">
+                    {svc.category_name}
+                  </div>
+                  <div className="font-display font-bold text-slate-900 group-hover:text-blue-700 truncate">
+                    {svc.name}
+                  </div>
+                  <div className="text-xs text-slate-500 mt-1">
+                    Typical range: <span className="font-semibold text-slate-700">{svc.avg_price}</span>
+                  </div>
+                </div>
+                <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 group-hover:bg-blue-600 group-hover:text-white flex items-center justify-center shrink-0 transition-colors">
+                  <ArrowRight className="w-4 h-4" />
+                </div>
+              </Link>
+            ))}
         </div>
       </section>
 
-      {/* Recent Verified Reviews */}
+      {/* Recent Verified Reviews (No company names exposed) */}
       {reviews.length > 0 && (
         <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16">
           <div className="bg-slate-900 rounded-3xl p-8 sm:p-12 text-white">
@@ -422,7 +440,7 @@ export function HomePage() {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {reviews.map((rev) => (
+              {reviews.slice(0, 6).map((rev) => (
                 <div
                   key={rev.id}
                   className="bg-slate-800/80 border border-slate-700/80 rounded-2xl p-6 flex flex-col justify-between"
@@ -442,14 +460,9 @@ export function HomePage() {
                   </div>
                   <div className="pt-4 border-t border-slate-700/70 flex items-center justify-between text-xs">
                     <span className="font-semibold text-white">{rev.customer_name}</span>
-                    {rev.pro_name && (
-                      <Link
-                        to={`/pros/${rev.pro_id}`}
-                        className="text-blue-400 hover:text-blue-300 truncate max-w-[160px]"
-                      >
-                        Hired {rev.pro_name}
-                      </Link>
-                    )}
+                    <span className="text-emerald-400 font-medium truncate max-w-[160px]">
+                      {rev.service_name || 'Verified Hire'}
+                    </span>
                   </div>
                 </div>
               ))}

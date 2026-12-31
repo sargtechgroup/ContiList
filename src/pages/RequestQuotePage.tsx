@@ -89,7 +89,12 @@ export function RequestQuotePage() {
     },
   ];
 
+  const categoryParam = searchParams.get('category') || '';
+
   const filteredServices = services.filter((s) => {
+    if (categoryParam && !searchTerm.trim()) {
+      return s.category_slug === categoryParam;
+    }
     if (!searchTerm.trim()) return true;
     const q = searchTerm.toLowerCase();
     return s.name.toLowerCase().includes(q) || (s.category_name || '').toLowerCase().includes(q);
@@ -237,21 +242,19 @@ export function RequestQuotePage() {
               </h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {submittedData.matchedPros.map((pro) => (
-                  <Link
+                  <div
                     key={pro.id}
-                    to={`/pros/${pro.id}`}
-                    className="flex items-center gap-3 p-3.5 rounded-xl border border-slate-200 hover:border-blue-300 hover:bg-blue-50/40 transition-colors"
+                    className="flex items-center gap-3 p-3.5 rounded-xl border border-slate-200 bg-slate-50/70"
                   >
                     <div
                       className="w-10 h-10 rounded-lg text-white font-bold text-sm flex items-center justify-center shrink-0"
                       style={{ backgroundColor: pro.avatar_color || '#2563eb' }}
                     >
-                      {pro.business_name.slice(0, 2).toUpperCase()}
+                      <ShieldCheck className="w-5 h-5" />
                     </div>
                     <div className="min-w-0">
                       <div className="font-semibold text-sm text-slate-900 truncate flex items-center gap-1">
                         {pro.business_name}
-                        <ShieldCheck className="w-3.5 h-3.5 text-blue-600 shrink-0" />
                       </div>
                       <div className="text-xs text-slate-500 flex items-center gap-2">
                         <span className="inline-flex items-center gap-0.5 text-slate-700 font-medium">
@@ -264,7 +267,7 @@ export function RequestQuotePage() {
                         </span>
                       </div>
                     </div>
-                  </Link>
+                  </div>
                 ))}
               </div>
             </div>
@@ -278,10 +281,10 @@ export function RequestQuotePage() {
               View My Requests Dashboard
             </Link>
             <Link
-              to="/pros"
+              to="/"
               className="w-full sm:w-auto px-6 py-3 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold text-sm transition-colors"
             >
-              Browse More Pros
+              Back to Home
             </Link>
           </div>
         </div>

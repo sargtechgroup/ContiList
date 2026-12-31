@@ -83,7 +83,7 @@ export function Navbar() {
                     {categories.map((cat) => (
                       <Link
                         key={cat.id}
-                        to={`/pros?category=${cat.slug}`}
+                        to={`/request?category=${cat.slug}`}
                         className="flex items-start gap-3 p-2.5 rounded-xl hover:bg-blue-50/70 transition-colors group"
                       >
                         <div className="w-9 h-9 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 group-hover:bg-blue-600 group-hover:text-white transition-colors">
@@ -100,13 +100,10 @@ export function Navbar() {
                       </Link>
                     ))}
                     <div className="col-span-2 pt-3 mt-1 border-t border-slate-100 flex items-center justify-between">
-                      <Link
-                        to="/pros"
-                        className="text-xs font-semibold text-blue-600 hover:text-blue-700 flex items-center gap-1"
-                      >
+                      <span className="text-xs text-slate-500 flex items-center gap-1">
                         <Search className="w-3.5 h-3.5" />
-                        Browse all verified professionals
-                      </Link>
+                        Tell us what you need — pros come to you
+                      </span>
                       <Link
                         to="/request"
                         className="text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 px-3 py-1.5 rounded-lg transition-colors"
@@ -120,17 +117,10 @@ export function Navbar() {
             </div>
 
             <Link
-              to="/pros"
-              className="px-3 py-2 text-sm font-medium text-slate-700 hover:text-blue-600 rounded-lg hover:bg-slate-50 transition-colors"
-            >
-              Browse Pros
-            </Link>
-
-            <Link
               to="/request"
               className="px-3 py-2 text-sm font-medium text-slate-700 hover:text-blue-600 rounded-lg hover:bg-slate-50 transition-colors"
             >
-              Post a Request
+              Get Free Quotes
             </Link>
           </nav>
         </div>
@@ -224,9 +214,6 @@ export function Navbar() {
       {/* Mobile Drawer */}
       {mobileOpen && (
         <div className="md:hidden border-t border-slate-200 bg-white px-4 py-4 space-y-2 shadow-lg">
-          <Link to="/pros" className="block px-3 py-2 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50">
-            Browse Professionals
-          </Link>
           <Link to="/request" className="block px-3 py-2 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50">
             Get Free Quotes
           </Link>

@@ -482,15 +482,18 @@ app.post('/api/pros/credits/topup', authMiddleware, (req, res) => {
 app.get('/api/reviews/recent', (_req, res) => {
   const rows = db
     .prepare(`
-      SELECT r.*, u.name as customer_name, u.avatar_color as customer_color,
-             p.business_name as pro_name, p.id as pro_id
+      SELECT r.id, r.rating, r.title, r.comment, r.service_name, r.created_at,
+             u.name as customer_name, u.avatar_color as customer_color
       FROM reviews r
       JOIN users u ON u.id = r.customer_id
-      JOIN pro_profiles p ON p.id = r.pro_id
       ORDER BY r.created_at DESC, r.id DESC
       LIMIT 6
     `)
-    .all();
+    .all()
+    .map((r) => ({
+      ...r,
+      customer_name: maskName(r.customer_name),
+    }));
   res.json(rows);
 });
 
@@ -619,14 +622,18 @@ app.post('/api/requests', optionalAuth, (req, res) => {
   const createdPhotos = db.prepare('SELECT * FROM request_photos WHERE request_id = ? ORDER BY id ASC').all(createdId);
   const matchedPros = db
     .prepare(`
-      SELECT p.id, p.business_name, p.rating, p.reviews_count, p.location, p.response_time, p.verified, u.avatar_color
+      SELECT p.id, p.rating, p.reviews_count, p.location, p.response_time, p.verified, u.avatar_color
       FROM pro_profiles p
       JOIN users u ON u.id = p.user_id
       WHERE p.categories_json LIKE ? OR p.services_json LIKE ?
       ORDER BY p.top_pro DESC, p.rating DESC
       LIMIT 4
     `)
-    .all(`%"${resolvedCategory}"%`, `%"${resolvedSlug}"%`);
+    .all(`%"${resolvedCategory}"%`, `%"${resolvedSlug}"%`)
+    .map((p, idx) => ({
+      ...p,
+      business_name: `Verified ${service_name} Pro #${idx + 1}`,
+    }));
 
   res.status(201).json({
     request: { ...created, answers: parseJsonSafe(created.answers_json, {}), photos: createdPhotos },
