@@ -27,6 +27,7 @@ import { AdminContitiserTab } from '../components/AdminContitiserTab';
 import { AdminCatalogTab } from '../components/AdminCatalogTab';
 import { AdminSecurityTab } from '../components/AdminSecurityTab';
 import { AdminRoadmapTab } from '../components/AdminRoadmapTab';
+import { AdminOutboundCrmTab } from '../components/AdminOutboundCrmTab';
 import type { DealItem, ProProfile } from '../types';
 
 interface AdminOverview {
@@ -96,7 +97,7 @@ export function AdminVettingPage() {
   const [authError, setAuthError] = useState('');
   const [signingIn, setSigningIn] = useState(false);
 
-  const [tab, setTab] = useState<'overview' | 'vetting' | 'users' | 'requests' | 'deals' | 'catalog' | 'contitiser' | 'roadmap' | 'security'>('overview');
+  const [tab, setTab] = useState<'overview' | 'vetting' | 'users' | 'requests' | 'deals' | 'catalog' | 'contitiser' | 'crm' | 'roadmap' | 'security'>('overview');
   const [overview, setOverview] = useState<AdminOverview | null>(null);
   const [pros, setPros] = useState<ProProfile[]>([]);
   const [users, setUsers] = useState<AdminUserRow[]>([]);
@@ -360,6 +361,7 @@ export function AdminVettingPage() {
           { id: 'deals', label: `Local Deals (${deals.length})` },
           { id: 'catalog', label: 'Categories & Services' },
           { id: 'contitiser', label: 'Contitiser Ads' },
+          { id: 'crm', label: 'Sales CRM' },
           { id: 'roadmap', label: 'Dev Roadmap ($)' },
           { id: 'security', label: 'Security & Backups' },
         ].map((t) => (
@@ -376,6 +378,7 @@ export function AdminVettingPage() {
                   | 'deals'
                   | 'catalog'
                   | 'contitiser'
+                  | 'crm'
                   | 'roadmap'
                   | 'security'
               )
@@ -801,6 +804,9 @@ export function AdminVettingPage() {
 
           {/* CONTITISER AUTOMATED ADVERTISING TAB */}
           {tab === 'contitiser' && <AdminContitiserTab />}
+
+          {/* 10-CITY OUTBOUND PRO-SALES CRM TAB */}
+          {tab === 'crm' && <AdminOutboundCrmTab />}
 
           {/* DEV ROADMAP & REVENUE LIST TAB */}
           {tab === 'roadmap' && <AdminRoadmapTab />}

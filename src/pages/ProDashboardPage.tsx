@@ -45,6 +45,7 @@ import { ProFinancialsTab } from '../components/ProFinancialsTab';
 import { ProProfileEditorTab } from '../components/ProProfileEditorTab';
 import { ProVerificationTab } from '../components/ProVerificationTab';
 import { ProDealsTab } from '../components/ProDealsTab';
+import { ProScaleToolsSection } from '../components/ProScaleToolsSection';
 
 const CREDIT_PRICE_USD = 2.5;
 
@@ -1373,6 +1374,9 @@ export function ProDashboardPage() {
               </button>
             </form>
           </div>
+
+          {/* Pro Scale Tools: AI Receptionist, Trade Supply Card, Invoicing & BNPL Financing */}
+          <ProScaleToolsSection onChanged={() => { refreshUser(); loadData(); }} />
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {packs.map((pack) => (

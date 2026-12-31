@@ -2452,7 +2452,11 @@ app.post('/api/escrow/deposits', authMiddleware, (req, res) => {
     return res.status(409).json({ error: 'An active or released escrow deposit already exists for this quote.' });
   }
 
-  const platformFee = Number((amount * ESCROW_FEE_RATE).toFixed(2));
+  const activeCare = db
+    .prepare("SELECT id FROM care_memberships WHERE user_id = ? AND status = 'active'")
+    .get(req.user.id);
+  const feeRate = activeCare ? 0 : ESCROW_FEE_RATE;
+  const platformFee = Number((amount * feeRate).toFixed(2));
   const proPayout = Number((amount - platformFee).toFixed(2));
   const paymentRef = `ESC-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
 
@@ -3395,6 +3399,338 @@ app.get('/api/admin/city-partners', adminMiddleware, (_req, res) => {
     `)
     .all();
   res.json(rows);
+});
+
+// --- PHASE 4 ($5M SCALE): CONTILIST CARE MEMBERSHIP ($19/MO OR $199/YR) ---
+app.get('/api/care/me', authMiddleware, (req, res) => {
+  const row = db.prepare('SELECT * FROM care_memberships WHERE user_id = ?').get(req.user.id);
+  res.json({ membership: row || null });
+});
+
+app.post('/api/care/subscribe', authMiddleware, (req, res) => {
+  const plan = req.body?.plan === 'monthly' ? 'monthly' : 'annual';
+  const priceUsd = plan === 'monthly' ? 19 : 199;
+  const days = plan === 'monthly' ? 30 : 365;
+  const expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  db.prepare(`
+    INSERT INTO care_memberships (user_id, plan, price_usd, status, expires_at)
+    VALUES (?, ?, ?, 'active', ?)
+    ON CONFLICT(user_id) DO UPDATE SET plan = excluded.plan, price_usd = excluded.price_usd, status = 'active', expires_at = excluded.expires_at
+  `).run(req.user.id, plan, priceUsd, expiresAt);
+  const row = db.prepare('SELECT * FROM care_memberships WHERE user_id = ?').get(req.user.id);
+  res.status(201).json({ ok: true, membership: row });
+});
+
+app.post('/api/care/cancel', authMiddleware, (req, res) => {
+  db.prepare("UPDATE care_memberships SET status = 'cancelled' WHERE user_id = ?").run(req.user.id);
+  res.json({ ok: true });
+});
+
+// --- PHASE 4 ($5M SCALE): INSTANT "BOOK NOW" FIXED-PRICE SERVICES (16% TAKE RATE) ---
+const INSTANT_BOOK_PACKAGES = [
+  { id: 'carpet-2room', service_slug: 'carpet-cleaning', service_name: 'Carpet Cleaning', package_name: '2-Room + Hallway Steam Clean', fixed_price_usd: 159, badge: 'Most Popular' },
+  { id: 'furnace-tuneup', service_slug: 'hvac-heating', service_name: 'HVAC & Furnace', package_name: '21-Point Furnace Safety Tune-Up', fixed_price_usd: 129, badge: 'Winter Essential' },
+  { id: 'mobile-oil', service_slug: 'brakes-tires-oil', service_name: 'Brakes, Tires & Oil Change', package_name: 'Mobile Full-Synthetic Oil Change', fixed_price_usd: 99, badge: 'At Your Driveway' },
+  { id: 'brake-pads', service_slug: 'brakes-tires-oil', service_name: 'Brakes, Tires & Oil Change', package_name: 'Front Brake Pad Replacement', fixed_price_usd: 299, badge: 'Parts + Labor' },
+  { id: 'auto-detail', service_slug: 'auto-detailing', service_name: 'Auto Detailing', package_name: 'Full Interior & Exterior Detail', fixed_price_usd: 189, badge: 'Best Value' },
+  { id: 'lockout-now', service_slug: 'locksmith', service_name: 'Locksmith', package_name: 'Emergency Home or Car Lockout', fixed_price_usd: 119, badge: '30-Min Dispatch' },
+];
+
+app.get('/api/instant-book/packages', (_req, res) => {
+  res.json(INSTANT_BOOK_PACKAGES);
+});
+
+app.get('/api/instant-book/mine', authMiddleware, (req, res) => {
+  const rows = db
+    .prepare('SELECT * FROM instant_bookings WHERE customer_id = ? ORDER BY id DESC')
+    .all(req.user.id);
+  res.json(rows);
+});
+
+app.post('/api/instant-book', authMiddleware, (req, res) => {
+  const { package_id, location, preferred_date = 'As soon as possible', notes = '' } = req.body || {};
+  const pkg = INSTANT_BOOK_PACKAGES.find((p) => p.id === package_id);
+  if (!pkg) return res.status(404).json({ error: 'Selected fixed-price package not found.' });
+  const cleanLoc = clampText(location, 160);
+  if (!cleanLoc) return res.status(400).json({ error: 'Service address or city is required.' });
+  const cleanNotes = clampText(notes, 400);
+  const leak = detectContactLeak(cleanNotes);
+  if (leak) return res.status(400).json({ error: `Notes cannot contain a ${leak}.` });
+
+  const fee = Number((pkg.fixed_price_usd * 0.16).toFixed(2));
+  const proPayout = Number((pkg.fixed_price_usd - fee).toFixed(2));
+  const bookingRef = `IBK-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+
+  const svc = db
+    .prepare('SELECT s.slug, s.name, c.slug as cat_slug FROM services s JOIN categories c ON c.id = s.category_id WHERE s.slug = ?')
+    .get(pkg.service_slug);
+
+  const rIns = db
+    .prepare(`
+      INSERT INTO requests (
+        customer_id, service_slug, service_name, category_slug, title, description,
+        location, budget, timeline, answers_json, credit_cost, is_urgent, status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, 'open')
+    `)
+    .run(
+      req.user.id,
+      svc?.slug || pkg.service_slug,
+      svc?.name || pkg.service_name,
+      svc?.cat_slug || 'home-garden',
+      `[PREPAID INSTANT BOOK ${bookingRef}] ${pkg.package_name}`,
+      `Prepaid fixed-price job ($${proPayout.toFixed(2)} guaranteed pro payout). ${cleanNotes}`,
+      cleanLoc,
+      `$${pkg.fixed_price_usd} Fixed (Prepaid)`,
+      clampText(preferred_date, 60),
+      JSON.stringify({ bookingType: 'Prepaid Instant Book', proPayout: `$${proPayout.toFixed(2)}` })
+    );
+
+  const bIns = db
+    .prepare(`
+      INSERT INTO instant_bookings (
+        customer_id, service_slug, service_name, package_name, fixed_price_usd,
+        platform_fee_usd, pro_payout_usd, location, preferred_date, notes, booking_ref, status, request_id
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'dispatched', ?)
+    `)
+    .run(
+      req.user.id,
+      pkg.service_slug,
+      pkg.service_name,
+      pkg.package_name,
+      pkg.fixed_price_usd,
+      fee,
+      proPayout,
+      cleanLoc,
+      clampText(preferred_date, 60),
+      cleanNotes,
+      bookingRef,
+      Number(rIns.lastInsertRowid)
+    );
+
+  const created = db.prepare('SELECT * FROM instant_bookings WHERE id = ?').get(Number(bIns.lastInsertRowid));
+  res.status(201).json({ booking: created });
+});
+
+// --- PHASE 4 ($5M SCALE): COMMERCIAL B2B CONTRACTS & INSURANCE CLAIM DISPATCH ---
+app.get('/api/commercial/mine', authMiddleware, (req, res) => {
+  const rows = db
+    .prepare(`
+      SELECT c.*, r.status as request_status,
+             (SELECT COUNT(*) FROM quotes q WHERE q.request_id = c.request_id) as quotes_count
+      FROM commercial_contracts c
+      LEFT JOIN requests r ON r.id = c.request_id
+      WHERE c.customer_id = ?
+      ORDER BY c.id DESC
+    `)
+    .all(req.user.id);
+  res.json(rows);
+});
+
+app.post('/api/commercial/submit', authMiddleware, (req, res) => {
+  const {
+    contract_type = 'commercial_b2b',
+    organization_name,
+    service_slug = 'hvac-heating',
+    location,
+    estimated_value_usd = 15000,
+    claim_or_rfp_ref = '',
+    scope,
+  } = req.body || {};
+
+  const cleanOrg = clampText(organization_name, 120);
+  const cleanLoc = clampText(location, 160);
+  const cleanScope = clampText(scope, 800);
+  if (!cleanOrg || !cleanLoc || !cleanScope) {
+    return res.status(400).json({ error: 'Organization name, city/location, and project scope are required.' });
+  }
+  const leak = detectContactLeak(`${cleanOrg} ${cleanScope}`);
+  if (leak) return res.status(400).json({ error: `Submission cannot contain a ${leak}.` });
+
+  const svc = db
+    .prepare('SELECT s.*, c.slug as cat_slug FROM services s JOIN categories c ON c.id = s.category_id WHERE s.slug = ?')
+    .get(String(service_slug));
+  if (!svc) return res.status(404).json({ error: 'Service not found.' });
+
+  const estVal = Math.max(1000, Number(estimated_value_usd) || 15000);
+  const isInsurance = contract_type === 'insurance_claim';
+  const creditCost = estVal >= 50000 ? 50 : estVal >= 15000 ? 35 : 25;
+  const title = isInsurance
+    ? `[INSURANCE CLAIM] ${svc.name} — Est. $${estVal.toLocaleString()}`
+    : `[COMMERCIAL CONTRACT RFP] ${svc.name} — Est. $${estVal.toLocaleString()}`;
+
+  const rIns = db
+    .prepare(`
+      INSERT INTO requests (
+        customer_id, service_slug, service_name, category_slug, title, description, company_name,
+        location, budget, timeline, answers_json, credit_cost, is_urgent, status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open')
+    `)
+    .run(
+      req.user.id,
+      svc.slug,
+      svc.name,
+      svc.cat_slug,
+      title,
+      cleanScope,
+      cleanOrg,
+      cleanLoc,
+      `$${estVal.toLocaleString()} Estimated Value`,
+      isInsurance ? 'Urgent Claim Dispatch' : 'Formal Commercial Bid',
+      JSON.stringify({
+        type: isInsurance ? 'Insurance / Restoration Claim' : 'Commercial Facility Contract',
+        ref: clampText(claim_or_rfp_ref, 60) || 'On File',
+        estimatedValue: `$${estVal.toLocaleString()}`,
+      }),
+      creditCost,
+      isInsurance ? 1 : 0
+    );
+
+  const reqId = Number(rIns.lastInsertRowid);
+  const cIns = db
+    .prepare(`
+      INSERT INTO commercial_contracts (
+        customer_id, contract_type, organization_name, service_slug, service_name,
+        location, estimated_value_usd, claim_or_rfp_ref, scope, credit_cost, request_id
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `)
+    .run(
+      req.user.id,
+      isInsurance ? 'insurance_claim' : 'commercial_b2b',
+      cleanOrg,
+      svc.slug,
+      svc.name,
+      cleanLoc,
+      estVal,
+      clampText(claim_or_rfp_ref, 60),
+      cleanScope,
+      creditCost,
+      reqId
+    );
+
+  res.status(201).json({ ok: true, id: Number(cIns.lastInsertRowid), requestId: reqId });
+});
+
+// --- PHASE 4 ($5M SCALE): PRO INVOICING + BNPL, AI RECEPTIONIST ($119/MO), TRADE REBATE CARD ---
+app.get('/api/pros/me/scale-tools', authMiddleware, (req, res) => {
+  if (req.user.role !== 'pro') return res.status(403).json({ error: 'Pro account required.' });
+  const pro = db
+    .prepare('SELECT id, ai_receptionist_active, trade_card_number FROM pro_profiles WHERE user_id = ?')
+    .get(req.user.id);
+  if (!pro) return res.status(404).json({ error: 'Pro profile not found.' });
+  const invoices = db
+    .prepare('SELECT * FROM pro_invoices WHERE pro_id = ? ORDER BY id DESC LIMIT 30')
+    .all(pro.id);
+  res.json({
+    ai_receptionist_active: Boolean(pro.ai_receptionist_active),
+    trade_card_number: pro.trade_card_number || '',
+    invoices,
+  });
+});
+
+app.post('/api/pros/invoices', authMiddleware, (req, res) => {
+  if (req.user.role !== 'pro') return res.status(403).json({ error: 'Pro account required.' });
+  const pro = db.prepare('SELECT id, suspended FROM pro_profiles WHERE user_id = ?').get(req.user.id);
+  if (!pro || pro.suspended) return res.status(403).json({ error: 'Active pro account required.' });
+
+  const { customer_email, job_title, amount_usd, financing_requested = false } = req.body || {};
+  const amount = Number(amount_usd);
+  if (!customer_email || !job_title || !amount || amount < 25) {
+    return res.status(400).json({ error: 'Customer email, job title, and amount ($25+) are required.' });
+  }
+  const spreadRate = financing_requested ? 0.025 : 0.01;
+  const spreadUsd = Number((amount * spreadRate).toFixed(2));
+  const ref = `INV-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+
+  const ins = db
+    .prepare(`
+      INSERT INTO pro_invoices (pro_id, customer_email, job_title, amount_usd, financing_requested, platform_spread_usd, invoice_ref, status)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 'sent')
+    `)
+    .run(pro.id, clampText(customer_email, 140), clampText(job_title, 140), amount, financing_requested ? 1 : 0, spreadUsd, ref);
+  const created = db.prepare('SELECT * FROM pro_invoices WHERE id = ?').get(Number(ins.lastInsertRowid));
+  res.status(201).json({ invoice: created });
+});
+
+app.patch('/api/pros/invoices/:id/mark-paid', authMiddleware, (req, res) => {
+  if (req.user.role !== 'pro') return res.status(403).json({ error: 'Pro account required.' });
+  const pro = db.prepare('SELECT id FROM pro_profiles WHERE user_id = ?').get(req.user.id);
+  if (!pro) return res.status(404).json({ error: 'Pro not found.' });
+  db.prepare("UPDATE pro_invoices SET status = 'paid' WHERE id = ? AND pro_id = ?").run(
+    Number(req.params.id),
+    pro.id
+  );
+  res.json({ ok: true });
+});
+
+app.post('/api/pros/ai-receptionist/toggle', authMiddleware, (req, res) => {
+  if (req.user.role !== 'pro') return res.status(403).json({ error: 'Pro account required.' });
+  const pro = db.prepare('SELECT id, ai_receptionist_active FROM pro_profiles WHERE user_id = ?').get(req.user.id);
+  if (!pro) return res.status(404).json({ error: 'Pro not found.' });
+  const next = pro.ai_receptionist_active ? 0 : 1;
+  db.prepare('UPDATE pro_profiles SET ai_receptionist_active = ? WHERE id = ?').run(next, pro.id);
+  if (next === 1) {
+    db.prepare(
+      'INSERT INTO credit_transactions (pro_id, credits_delta, amount_usd, description) VALUES (?, 0, 119, ?)'
+    ).run(pro.id, 'AI Missed-Call & SMS Receptionist Add-On ($119/mo)');
+  }
+  res.json({ ok: true, ai_receptionist_active: Boolean(next) });
+});
+
+app.post('/api/pros/trade-card/activate', authMiddleware, (req, res) => {
+  if (req.user.role !== 'pro') return res.status(403).json({ error: 'Pro account required.' });
+  const pro = db.prepare('SELECT id, trade_card_number FROM pro_profiles WHERE user_id = ?').get(req.user.id);
+  if (!pro) return res.status(404).json({ error: 'Pro not found.' });
+  const card = pro.trade_card_number || `CL-TRADE-${crypto.randomBytes(2).toString('hex').toUpperCase()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+  db.prepare('UPDATE pro_profiles SET trade_card_number = ? WHERE id = ?').run(card, pro.id);
+  res.json({ ok: true, trade_card_number: card });
+});
+
+// --- PHASE 4 ($5M SCALE): ADMIN OUTBOUND PRO-SALES CRM (10-CITY ENGINE) ---
+app.get('/api/admin/outbound-crm', adminMiddleware, (_req, res) => {
+  const rows = db.prepare('SELECT * FROM outbound_pro_leads ORDER BY id DESC LIMIT 200').all();
+  res.json(rows);
+});
+
+app.post('/api/admin/outbound-crm', adminMiddleware, (req, res) => {
+  const { business_name, trade, city, phone = '', email = '', google_reviews_count = 15, notes = '' } = req.body || {};
+  if (!business_name || !trade || !city) {
+    return res.status(400).json({ error: 'Business name, trade, and city are required.' });
+  }
+  const ins = db
+    .prepare(`
+      INSERT INTO outbound_pro_leads (business_name, trade, city, phone, email, google_reviews_count, status, notes)
+      VALUES (?, ?, ?, ?, ?, ?, 'new', ?)
+    `)
+    .run(
+      clampText(business_name, 120),
+      clampText(trade, 80),
+      clampText(city, 100),
+      clampText(phone, 40),
+      clampText(email, 140),
+      Math.max(0, Number(google_reviews_count) || 0),
+      clampText(notes, 400)
+    );
+  const created = db.prepare('SELECT * FROM outbound_pro_leads WHERE id = ?').get(Number(ins.lastInsertRowid));
+  res.status(201).json(created);
+});
+
+app.patch('/api/admin/outbound-crm/:id', adminMiddleware, (req, res) => {
+  const id = Number(req.params.id);
+  const { status, notes } = req.body || {};
+  const existing = db.prepare('SELECT * FROM outbound_pro_leads WHERE id = ?').get(id);
+  if (!existing) return res.status(404).json({ error: 'Lead not found.' });
+  const nextStatus = ['new', 'contacted', 'demo_sent', 'signed_up'].includes(status) ? status : existing.status;
+  db.prepare('UPDATE outbound_pro_leads SET status = ?, notes = ? WHERE id = ?').run(
+    nextStatus,
+    notes !== undefined ? clampText(notes, 400) : existing.notes,
+    id
+  );
+  res.json({ ok: true });
+});
+
+app.delete('/api/admin/outbound-crm/:id', adminMiddleware, (req, res) => {
+  db.prepare('DELETE FROM outbound_pro_leads WHERE id = ?').run(Number(req.params.id));
+  res.json({ ok: true });
 });
 
 // --- DYNAMIC SEO XML SITEMAP (ALL SERVICES x 100 CANADA & USA CITIES) & ROBOTS.TXT ---

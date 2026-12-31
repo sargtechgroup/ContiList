@@ -386,6 +386,76 @@ export function initDb() {
       status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active', 'paused')),
       created_at TEXT DEFAULT (datetime('now'))
     );
+
+    CREATE TABLE IF NOT EXISTS care_memberships (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+      plan TEXT NOT NULL DEFAULT 'annual' CHECK(plan IN ('monthly', 'annual')),
+      price_usd REAL NOT NULL DEFAULT 199,
+      status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active', 'cancelled')),
+      expires_at TEXT NOT NULL,
+      created_at TEXT DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS instant_bookings (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      customer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      service_slug TEXT NOT NULL,
+      service_name TEXT NOT NULL,
+      package_name TEXT NOT NULL,
+      fixed_price_usd REAL NOT NULL,
+      platform_fee_usd REAL NOT NULL,
+      pro_payout_usd REAL NOT NULL,
+      location TEXT NOT NULL,
+      preferred_date TEXT DEFAULT '',
+      notes TEXT DEFAULT '',
+      booking_ref TEXT NOT NULL UNIQUE,
+      status TEXT NOT NULL DEFAULT 'confirmed' CHECK(status IN ('confirmed', 'dispatched', 'completed', 'cancelled')),
+      request_id INTEGER REFERENCES requests(id) ON DELETE SET NULL,
+      created_at TEXT DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS commercial_contracts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      customer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      contract_type TEXT NOT NULL DEFAULT 'commercial_b2b' CHECK(contract_type IN ('commercial_b2b', 'insurance_claim')),
+      organization_name TEXT NOT NULL,
+      service_slug TEXT NOT NULL,
+      service_name TEXT NOT NULL,
+      location TEXT NOT NULL,
+      estimated_value_usd REAL NOT NULL DEFAULT 10000,
+      claim_or_rfp_ref TEXT DEFAULT '',
+      scope TEXT NOT NULL,
+      credit_cost INTEGER NOT NULL DEFAULT 30,
+      request_id INTEGER REFERENCES requests(id) ON DELETE SET NULL,
+      created_at TEXT DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS pro_invoices (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      pro_id INTEGER NOT NULL REFERENCES pro_profiles(id) ON DELETE CASCADE,
+      customer_email TEXT NOT NULL,
+      job_title TEXT NOT NULL,
+      amount_usd REAL NOT NULL,
+      financing_requested INTEGER DEFAULT 0,
+      platform_spread_usd REAL NOT NULL DEFAULT 0,
+      invoice_ref TEXT NOT NULL UNIQUE,
+      status TEXT NOT NULL DEFAULT 'sent' CHECK(status IN ('sent', 'paid')),
+      created_at TEXT DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS outbound_pro_leads (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      business_name TEXT NOT NULL,
+      trade TEXT NOT NULL,
+      city TEXT NOT NULL,
+      phone TEXT DEFAULT '',
+      email TEXT DEFAULT '',
+      google_reviews_count INTEGER DEFAULT 15,
+      status TEXT NOT NULL DEFAULT 'new' CHECK(status IN ('new', 'contacted', 'demo_sent', 'signed_up')),
+      notes TEXT DEFAULT '',
+      created_at TEXT DEFAULT (datetime('now'))
+    );
   `);
 
   // Ensure all real trade services & auto services exist
@@ -415,6 +485,12 @@ export function initDb() {
   }
   if (!proCols.includes('partner_code')) {
     db.exec("ALTER TABLE pro_profiles ADD COLUMN partner_code TEXT DEFAULT ''");
+  }
+  if (!proCols.includes('ai_receptionist_active')) {
+    db.exec('ALTER TABLE pro_profiles ADD COLUMN ai_receptionist_active INTEGER DEFAULT 0');
+  }
+  if (!proCols.includes('trade_card_number')) {
+    db.exec("ALTER TABLE pro_profiles ADD COLUMN trade_card_number TEXT DEFAULT ''");
   }
   if (!proCols.includes('referred_by_uuid')) {
     db.exec("ALTER TABLE pro_profiles ADD COLUMN referred_by_uuid TEXT DEFAULT ''");

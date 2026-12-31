@@ -34,8 +34,11 @@ export function Footer() {
             </h4>
             <ul className="space-y-2.5 text-sm">
               <li><Link to="/request" className="hover:text-white transition-colors">Get Free Quotes</Link></li>
+              <li><Link to="/instant-book" className="hover:text-white transition-colors">Instant Book (Fixed Price)</Link></li>
+              <li><Link to="/care" className="hover:text-white transition-colors">ContiList Care ($19/mo)</Link></li>
               <li><Link to="/deals" className="hover:text-white transition-colors">Local Deals & Coupons</Link></li>
               <li><Link to="/calculator" className="hover:text-white transition-colors">Free Cost Calculator</Link></li>
+              <li><Link to="/commercial" className="hover:text-white transition-colors">Commercial & Insurance Claims</Link></li>
               <li><Link to="/partners" className="hover:text-white transition-colors">B2B & City Partners</Link></li>
               <li><Link to="/dashboard" className="hover:text-white transition-colors">Manage My Requests</Link></li>
             </ul>
